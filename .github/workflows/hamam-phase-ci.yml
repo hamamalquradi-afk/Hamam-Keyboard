@@ -1,0 +1,153 @@
+name: Hamam phase governance and P00 baseline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase-governance:
+    runs-on: ubuntu-latest
+    outputs:
+      active_phase: ${{ steps.ledger.outputs.active_phase }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate ledger and transitions
+        id: ledger
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess
+          root = pathlib.Path.cwd()
+          ledger = 'docs/hamam/PHASE_STATUS.json'
+          data = json.loads(pathlib.Path(ledger).read_text())
+          phases = data['phases']
+          states = {'PENDING','IN_PROGRESS','BLOCKED','AWAITING_OWNER','PASS'}
+          required = ('accepted_sha','successful_run_url','apk_sha256','evidence_path','owner_approval')
+          def require(ok, msg):
+              if not ok:
+                  raise SystemExit(msg)
+          require(data['schema_version'] == 1 and data['plan_version'] == '1.0', 'Unknown ledger schema or plan')
+          require(data['baseline_sha'] == '0c60dffb03a4e2e7a37cb82210f5299f93c03979', 'Baseline changed')
+          require([p['id'] for p in phases] == [f'P{i:02}' for i in range(14)], 'Invalid phase order')
+          require(all(p['status'] in states for p in phases), 'Invalid phase status')
+          require(data.get('deferred') == ['V2.0.0 Hamam AI'], 'Deferred scope changed')
+          first = next((i for i,p in enumerate(phases) if p['status'] != 'PASS'), len(phases))
+          require(data['active_phase'] == phases[min(first,len(phases)-1)]['id'], 'Active phase mismatch')
+          for i,p in enumerate(phases):
+              require(all(k in p for k in required), 'Missing evidence fields')
+              if i < first:
+                  require(all(p[k] for k in required), 'PASS without complete evidence')
+                  require(re.fullmatch('[0-9a-f]{40}',p['accepted_sha']), 'Invalid accepted SHA')
+                  require(re.fullmatch('[0-9a-f]{64}',p['apk_sha256']), 'Invalid APK hash')
+                  require(re.fullmatch(r'https://github.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/[0-9]+',p['successful_run_url']), 'Invalid run URL')
+                  evidence = (root / p['evidence_path']).resolve()
+                  require(evidence.is_relative_to(root / 'docs/hamam/evidence' / p['id']) and evidence.is_file(), 'Missing phase evidence file')
+                  require(subprocess.run(['git','merge-base','--is-ancestor',p['accepted_sha'],'HEAD']).returncode == 0, 'Accepted SHA not in candidate lineage')
+              else:
+                  require(i == first or p['status'] == 'PENDING', 'Later phase started early')
+                  require(all(p[k] is None for k in required), 'Unaccepted phase contains acceptance fields')
+          base = os.environ.get('BASE_SHA','')
+          if base and base != '0'*40:
+              previous = json.loads(subprocess.check_output(['git','show',f'{base}:{ledger}'],text=True))
+              old = previous['phases']
+              require([p['id'] for p in old] == [p['id'] for p in phases], 'Phase identifiers changed')
+              old_first = next((i for i,p in enumerate(old) if p['status'] != 'PASS'),len(old))
+              require(first <= old_first + 1, 'More than one phase accepted at once')
+              for i,p in enumerate(phases):
+                  require(p['version'] == old[i]['version'], 'Phase version changed')
+                  if i < old_first and i < first:
+                      require(p == old[i], 'Previously accepted evidence changed')
+                  if i > old_first:
+                      require(p == old[i], 'Later phase changed in same transition')
+              if first == old_first + 1:
+                  require(old[old_first]['status'] == 'AWAITING_OWNER', 'PASS requires prior AWAITING_OWNER state')
+          if first == 0:
+              changed = subprocess.check_output(['git','diff','--name-only',data['baseline_sha'],'HEAD'],text=True).splitlines()
+              require(all(p == 'AGENTS.md' or p.startswith('docs/hamam/') or p.startswith('.github/workflows/') for p in changed), 'P00 must preserve baseline application source')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('active_phase='+data['active_phase'],file=out)
+          print('Ledger structure and sequence validated. Human approval and physical evidence require separate verification.')
+          PY
+
+  baseline-build:
+    needs: phase-governance
+    if: needs.phase-governance.outputs.active_phase == 'P00'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install upstream SDK and NDK
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-37' 'ndk;28.0.13004108'
+          chmod +x gradlew
+          mkdir -p evidence-p00
+          git rev-parse HEAD | tee evidence-p00/source-sha.txt
+          java -version 2>&1 | tee evidence-p00/java.txt
+          ./gradlew --version | tee evidence-p00/gradle.txt
+          sdkmanager --list_installed > evidence-p00/sdk.txt
+      - name: Compile complete upstream release variants
+        run: ./gradlew --no-daemon --stacktrace assembleRelease assembleNouserlib
+      - name: Test unfiltered upstream release suite
+        run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest
+      - name: Lint upstream release
+        run: ./gradlew --no-daemon --stacktrace lintRelease
+      - name: Sign and verify complete baseline APK with disposable test identity
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
+          test -x "$tools/apksigner"
+          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          key="$RUNNER_TEMP/p00-test.jks"
+          trap 'rm -f "$key" "$RUNNER_TEMP/p00-aligned.apk"' EXIT
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore "$key" -storepass "$password" -keypass "$password" -alias baseline -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Hamam P00 disposable test only' -noprompt
+          "$tools/zipalign" -f -P 16 4 "${apks[0]}" "$RUNNER_TEMP/p00-aligned.apk"
+          apk=evidence-p00/HeliBoard-4.2-P00-test.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias baseline --ks-pass "pass:$password" --key-pass "pass:$password" --out "$apk" "$RUNNER_TEMP/p00-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee evidence-p00/signature.txt
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > evidence-p00/manifest.txt
+          unzip -Z1 "$apk" | grep '^lib/' > evidence-p00/native-libraries.txt
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            grep -q "^lib/$abi/" evidence-p00/native-libraries.txt
+          done
+          sha256sum "$apk" | tee evidence-p00/apk-sha256.txt
+          stat -c '%s' "$apk" | tee evidence-p00/apk-bytes.txt
+      - name: Upload baseline APK and verified metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hamam-P00-HeliBoard-4.2-baseline
+          path: evidence-p00/
+          if-no-files-found: error
+      - name: Archive actual test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hamam-P00-build-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            evidence-p00/*.txt
+          if-no-files-found: warn
