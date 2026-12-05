@@ -88,7 +88,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - name: Provision separate JDK 21 for Robolectric SDK 36 only
+        id: testjdk
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Restore original JDK 17 for build and lint
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: temurin
@@ -218,11 +225,19 @@ jobs:
       - name: Compile complete upstream release variants
         id: compile
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleRelease :app:assembleNouserlib
-      - name: Run all original tests on unfiltered release variant
+      - name: Run all original tests on unfiltered release variant (JDK 21 runtime)
         id: unit
+        env:
+          P00_TEST_JAVA_HOME: ${{ steps.testjdk.outputs.path }}
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
+          test -x "$P00_TEST_JAVA_HOME/bin/java"
+          export JAVA_HOME="$P00_TEST_JAVA_HOME"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version 2>&1 | tee evidence-p00/test-java.txt
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
+          ./gradlew --no-daemon --version | tee evidence-p00/test-gradle-runtime.txt
+          ./gradlew --no-daemon --stacktrace --info --console=plain --rerun-tasks -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
       - name: Audit actual unit-test XML and fail on missing or skipped tests
         id: audit
         if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
@@ -235,6 +250,7 @@ jobs:
           expected = {(cls, method) for cls, names in inventory['unit_test_classes'].items() for method in names}
           files = sorted(pathlib.Path('app/build/test-results/testReleaseUnitTest').rglob('TEST-*.xml'))
           seen, failed, skipped = set(), [], []
+          failure_details = []
           executed = 0
           for path in files:
               for case in ET.parse(path).getroot().iter('testcase'):
@@ -243,6 +259,10 @@ jobs:
                   seen.add(key)
                   if case.find('failure') is not None or case.find('error') is not None:
                       failed.append(key)
+                      failure = case.find('failure')
+                      if failure is None:
+                          failure = case.find('error')
+                      failure_details.append({'class': key[0], 'method': key[1], 'message': failure.get('message'), 'type': failure.get('type'), 'stacktrace': failure.text})
                   if case.find('skipped') is not None:
                       skipped.append(key)
           # Some runners append [sdk] or (sdk) to names; match the exact name or its explicit parameter suffix.
@@ -254,13 +274,47 @@ jobs:
                     'failed_cases': failed, 'skipped_cases': skipped, 'missing_methods': missing}
           (out / 'test-summary.json').write_text(json.dumps(result, indent=2, ensure_ascii=False)+'\n')
           print(json.dumps(result, indent=2, ensure_ascii=False))
+          (out / 'test-failure-details.json').write_text(json.dumps(failure_details, indent=2, ensure_ascii=False)+'\n')
+          for detail in failure_details:
+              print(detail['class'] + '.' + detail['method'] + ': ' + str(detail['message']))
           if not files or missing or failed or skipped:
               raise SystemExit('Unit-test coverage or success gate FAILED; no acceptance')
           PY
       - name: Lint both upstream release variants (independent diagnostic)
         id: lint
         if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
-        run: ./gradlew --no-daemon --stacktrace --console=plain --continue :app:lintRelease :app:lintNouserlib
+        run: |
+          set -euo pipefail
+          java -version 2>&1 | tee evidence-p00/lint-java.txt
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 17$'
+          ./gradlew --no-daemon --stacktrace --console=plain --continue :app:lintRelease :app:lintNouserlib
+      - name: Inventory every Lint finding without suppressions
+        id: lintinventory
+        if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee evidence-p00/lint-summary.txt
+          import collections, json, pathlib, xml.etree.ElementTree as ET
+          reports = pathlib.Path('app/build/reports')
+          findings = {}
+          for variant in ('release', 'nouserlib'):
+              path = reports / ('lint-results-' + variant + '.xml')
+              if not path.is_file():
+                  raise SystemExit('Missing lint XML: ' + str(path))
+              issues = []
+              for issue in ET.parse(path).getroot().findall('issue'):
+                  item = {'id': issue.get('id'), 'severity': issue.get('severity'), 'message': issue.get('message'),
+                          'locations': [dict(loc.attrib) for loc in issue.findall('location')]}
+                  issues.append(item)
+              findings[variant] = issues
+              counts = collections.Counter((x['severity'],x['id']) for x in issues)
+              print(variant + ': ' + str(len(issues)) + ' findings')
+              for (severity, rule), count in sorted(counts.items()):
+                  print(f'{severity} {rule}: {count}')
+          pathlib.Path('evidence-p00/lint-findings.json').write_text(json.dumps(findings, indent=2, ensure_ascii=False)+'\n')
+          if any(x['severity'] in ('Error', 'Fatal') for issues in findings.values() for x in issues):
+              raise SystemExit('Lint errors remain; owner-approved source remediation required, no suppression allowed')
+          PY
       - name: Sign and verify full baseline candidate (not accepted)
         id: sign
         if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
@@ -346,10 +400,11 @@ jobs:
           UNIT: ${{ steps.unit.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
           LINT: ${{ steps.lint.outcome }}
+          LINT_INVENTORY: ${{ steps.lintinventory.outcome }}
           SIGN: ${{ steps.sign.outcome }}
         run: |
           set -euo pipefail
-          for status in "$DISCOVERY" "$COMPILE" "$UNIT" "$AUDIT" "$LINT" "$SIGN"; do
+          for status in "$DISCOVERY" "$COMPILE" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$SIGN"; do
             test "$status" = success
           done
           echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."
