@@ -4,12 +4,12 @@
   "baseline_sha": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
   "active_phase": "P00",
   "foundation": "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED",
-  "notes": "No build, APK, automated test, physical device test or owner gate approval recorded yet. P00 must complete before P01.",
+  "notes": "P00 first CI run 47546222373: phase-governance passed; baseline build stopped before compilation (sdkmanager not found, exit 127, Ubuntu 26.04). Recovery candidate pins Ubuntu 24.04 and locates SDK manager explicitly. P00 remains blocked until successful verified build and all mandatory gates; P01-P13 remain pending. Main branch protection is not enabled; integration cannot configure it. Manual owner-controlled gate required until verified protection is active.",
   "phases": [
     {
       "id": "P00",
       "version": "baseline-v4.2",
-      "status": "IN_PROGRESS",
+      "status": "BLOCKED",
       "accepted_sha": null,
       "successful_run_url": null,
       "apk_sha256": null,

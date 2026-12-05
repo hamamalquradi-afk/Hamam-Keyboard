@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   phase-governance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       active_phase: ${{ steps.ledger.outputs.active_phase }}
     steps:
@@ -82,7 +82,7 @@ jobs:
   baseline-build:
     needs: phase-governance
     if: needs.phase-governance.outputs.active_phase == 'P00'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -98,13 +98,23 @@ jobs:
       - name: Install upstream SDK and NDK
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-37' 'ndk;28.0.13004108'
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          fi
+          test -x "$sdkmanager_bin"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          set +o pipefail
+          yes | "$sdkmanager_bin" --sdk_root="$sdk_root" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager_bin" --sdk_root="$sdk_root" 'platforms;android-37' 'ndk;28.0.13004108'
           chmod +x gradlew
           mkdir -p evidence-p00
           git rev-parse HEAD | tee evidence-p00/source-sha.txt
           java -version 2>&1 | tee evidence-p00/java.txt
           ./gradlew --version | tee evidence-p00/gradle.txt
-          sdkmanager --list_installed > evidence-p00/sdk.txt
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list_installed > evidence-p00/sdk.txt
       - name: Compile complete upstream release variants
         run: ./gradlew --no-daemon --stacktrace assembleRelease assembleNouserlib
       - name: Test unfiltered upstream release suite
