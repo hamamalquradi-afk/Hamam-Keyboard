@@ -138,111 +138,8 @@ jobs:
           test -f "$platform_dir/android.jar"
           cp "$platform_dir/source.properties" evidence-p00/platform-source.properties
           cat evidence-p00/platform-source.properties
-          grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*37[[:space:]]*
-          git rev-parse HEAD | tee evidence-p00/source-sha.txt
-          java -version 2>&1 | tee evidence-p00/java.txt
-          ./gradlew --version | tee evidence-p00/gradle.txt
-          "$sdkmanager_bin" --sdk_root="$sdk_root" --list_installed > evidence-p00/sdk.txt
-      - name: Compile complete upstream release variants
-        run: ./gradlew --no-daemon --stacktrace assembleRelease assembleNouserlib
-      - name: Test unfiltered upstream release suite
-        run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest
-      - name: Lint upstream release
-        run: ./gradlew --no-daemon --stacktrace lintRelease
-      - name: Sign and verify complete baseline APK with disposable test identity
-        run: |
-          set -euo pipefail
-          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
-          test -x "$tools/apksigner"
-          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk')
-          test "${#apks[@]}" -eq 1
-          key="$RUNNER_TEMP/p00-test.jks"
-          trap 'rm -f "$key" "$RUNNER_TEMP/p00-aligned.apk"' EXIT
-          password="$(openssl rand -hex 24)"
-          echo "::add-mask::$password"
-          keytool -genkeypair -keystore "$key" -storepass "$password" -keypass "$password" -alias baseline -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Hamam P00 disposable test only' -noprompt
-          "$tools/zipalign" -f -P 16 4 "${apks[0]}" "$RUNNER_TEMP/p00-aligned.apk"
-          apk=evidence-p00/HeliBoard-4.2-P00-test.apk
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias baseline --ks-pass "pass:$password" --key-pass "pass:$password" --out "$apk" "$RUNNER_TEMP/p00-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee evidence-p00/signature.txt
-          "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/aapt" dump badging "$apk" > evidence-p00/manifest.txt
-          unzip -Z1 "$apk" | grep '^lib/' > evidence-p00/native-libraries.txt
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            grep -q "^lib/$abi/" evidence-p00/native-libraries.txt
-          done
-          sha256sum "$apk" | tee evidence-p00/apk-sha256.txt
-          stat -c '%s' "$apk" | tee evidence-p00/apk-bytes.txt
-      - name: Upload baseline APK and verified metadata
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hamam-P00-HeliBoard-4.2-baseline
-          path: evidence-p00/
-          if-no-files-found: error
-      - name: Archive actual test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hamam-P00-build-reports
-          path: |
-            app/build/reports/
-            app/build/test-results/
-            evidence-p00/*.txt
-            evidence-p00/*.properties
-          if-no-files-found: warn
- evidence-p00/platform-source.properties
-          if grep -Eq '^AndroidVersion.CodeName[[:space:]]*=' evidence-p00/platform-source.properties && ! grep -Eq '^AndroidVersion.CodeName[[:space:]]*=[[:space:]]*REL[[:space:]]*
-          git rev-parse HEAD | tee evidence-p00/source-sha.txt
-          java -version 2>&1 | tee evidence-p00/java.txt
-          ./gradlew --version | tee evidence-p00/gradle.txt
-          "$sdkmanager_bin" --sdk_root="$sdk_root" --list_installed > evidence-p00/sdk.txt
-      - name: Compile complete upstream release variants
-        run: ./gradlew --no-daemon --stacktrace assembleRelease assembleNouserlib
-      - name: Test unfiltered upstream release suite
-        run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest
-      - name: Lint upstream release
-        run: ./gradlew --no-daemon --stacktrace lintRelease
-      - name: Sign and verify complete baseline APK with disposable test identity
-        run: |
-          set -euo pipefail
-          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
-          test -x "$tools/apksigner"
-          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk')
-          test "${#apks[@]}" -eq 1
-          key="$RUNNER_TEMP/p00-test.jks"
-          trap 'rm -f "$key" "$RUNNER_TEMP/p00-aligned.apk"' EXIT
-          password="$(openssl rand -hex 24)"
-          echo "::add-mask::$password"
-          keytool -genkeypair -keystore "$key" -storepass "$password" -keypass "$password" -alias baseline -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Hamam P00 disposable test only' -noprompt
-          "$tools/zipalign" -f -P 16 4 "${apks[0]}" "$RUNNER_TEMP/p00-aligned.apk"
-          apk=evidence-p00/HeliBoard-4.2-P00-test.apk
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias baseline --ks-pass "pass:$password" --key-pass "pass:$password" --out "$apk" "$RUNNER_TEMP/p00-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee evidence-p00/signature.txt
-          "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/aapt" dump badging "$apk" > evidence-p00/manifest.txt
-          unzip -Z1 "$apk" | grep '^lib/' > evidence-p00/native-libraries.txt
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            grep -q "^lib/$abi/" evidence-p00/native-libraries.txt
-          done
-          sha256sum "$apk" | tee evidence-p00/apk-sha256.txt
-          stat -c '%s' "$apk" | tee evidence-p00/apk-bytes.txt
-      - name: Upload baseline APK and verified metadata
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hamam-P00-HeliBoard-4.2-baseline
-          path: evidence-p00/
-          if-no-files-found: error
-      - name: Archive actual test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hamam-P00-build-reports
-          path: |
-            app/build/reports/
-            app/build/test-results/
-            evidence-p00/*.txt
-          if-no-files-found: warn
- evidence-p00/platform-source.properties; then
+          grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*37[[:space:]]*$' evidence-p00/platform-source.properties
+          if grep -Eq '^AndroidVersion.CodeName[[:space:]]*=' evidence-p00/platform-source.properties && ! grep -Eq '^AndroidVersion.CodeName[[:space:]]*=[[:space:]]*REL[[:space:]]*$' evidence-p00/platform-source.properties; then
             echo "::error::Preview codename detected; owner decision required before baseline compilation."
             exit 1
           fi
@@ -296,4 +193,5 @@ jobs:
             app/build/reports/
             app/build/test-results/
             evidence-p00/*.txt
+            evidence-p00/*.properties
           if-no-files-found: warn
