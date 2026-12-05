@@ -138,11 +138,27 @@ jobs:
           test -f "$platform_dir/android.jar"
           cp "$platform_dir/source.properties" evidence-p00/platform-source.properties
           cat evidence-p00/platform-source.properties
-          grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*37[[:space:]]*$' evidence-p00/platform-source.properties
-          if grep -Eq '^AndroidVersion.CodeName[[:space:]]*=' evidence-p00/platform-source.properties && ! grep -Eq '^AndroidVersion.CodeName[[:space:]]*=[[:space:]]*REL[[:space:]]*$' evidence-p00/platform-source.properties; then
-            echo "::error::Preview codename detected; owner decision required before baseline compilation."
-            exit 1
-          fi
+          python3 - evidence-p00/platform-source.properties "$selected_channel" <<'PY' | tee evidence-p00/sdk-validation.txt
+          import pathlib, sys
+          props = {}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if '=' in line and not line.lstrip().startswith('#'):
+                  k, v = line.split('=', 1)
+                  props[k.strip()] = v.strip()
+          checks = {
+              'exact API 37.0': props.get('AndroidVersion.ApiLevel') in ('37', '37.0'),
+              'stable channel': sys.argv[2] == '0',
+              'base SDK': props.get('AndroidVersion.IsBaseSdk') == 'true',
+              'final Android codename': props.get('AndroidVersion.CodeName') in ('', 'REL'),
+              'final platform codename': props.get('Platform.CodeName') in ('', 'REL'),
+              'preview SDK zero': props.get('AndroidVersion.PreviewSdkInt') == '0',
+              'no beta version': props.get('AndroidVersion.BetaVersion') == '',
+          }
+          for key, ok in checks.items():
+              print(f'{key}: {"PASS" if ok else "FAIL"}')
+          if not all(checks.values()):
+              sys.exit('SDK identity validation failed; no compilation authorized')
+          PY
           chmod +x gradlew
           git rev-parse HEAD | tee evidence-p00/source-sha.txt
           java -version 2>&1 | tee evidence-p00/java.txt
