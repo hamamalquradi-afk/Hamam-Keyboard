@@ -73,7 +73,24 @@ jobs:
                   require(old[old_first]['status'] == 'AWAITING_OWNER', 'PASS requires prior AWAITING_OWNER state')
           if first == 0:
               changed = subprocess.check_output(['git','diff','--name-only',data['baseline_sha'],'HEAD'],text=True).splitlines()
-              require(all(p == 'AGENTS.md' or p.startswith('docs/hamam/') or p.startswith('.github/workflows/') for p in changed), 'P00 must preserve baseline application source')
+              # Owner-authorized remediation: allow only reviewed, additive localization files.
+              authorization = root / 'docs/hamam/evidence/P00/owner-defect-correction-authorization.md'
+              permitted = ["app/src/main/res/values-ar/strings-hamam-p00-talkback.xml","app/src/main/res/values-de/strings-hamam-p00-talkback.xml","app/src/main/res/values-es/strings-hamam-p00-talkback.xml","app/src/main/res/values-fr/strings-hamam-p00-talkback.xml","app/src/main/res/values-it/strings-hamam-p00-talkback.xml","app/src/main/res/values-ja/strings-hamam-p00-talkback.xml","app/src/main/res/values-ko/strings-hamam-p00-talkback.xml","app/src/main/res/values-nl/strings-hamam-p00-talkback.xml","app/src/main/res/values-pt/strings-hamam-p00-talkback.xml","app/src/main/res/values-ru/strings-hamam-p00-talkback.xml","app/src/main/res/values-tr/strings-hamam-p00-talkback.xml"]
+              expected_keys = set(["spoken_clipboard_suggestion","spoken_description_mode_dpad","spoken_description_mode_numpad","spoken_description_mode_number","spoken_description_mode_clipboard","spoken_description_emoji_category_eight_smiley"])
+              import xml.etree.ElementTree as ET
+              if any(p in permitted for p in changed):
+                  require(authorization.is_file(), 'Missing owner defect-correction authorization')
+              for p in changed:
+                  if p in permitted:
+                      require(subprocess.run(['git','cat-file','-e',data['baseline_sha']+':'+p],capture_output=True).returncode != 0, 'Translation addition would replace baseline file')
+                      resource = root / p
+                      require(resource.is_file(), 'Missing approved translation addition')
+                      element = ET.parse(resource).getroot()
+                      require(element.tag == 'resources' and not element.attrib and len(element) == len(expected_keys), 'Invalid approved translation resource')
+                      require(all(e.tag == 'string' and set(e.attrib) == {'name'} and len(e) == 0 and e.text and e.text.strip() for e in element), 'Unexpected translation content structure')
+                      require({e.attrib['name'] for e in element} == expected_keys, 'Unexpected translated resource keys')
+                  else:
+                      require(p == 'AGENTS.md' or p.startswith('docs/hamam/') or p.startswith('.github/workflows/'), 'Unapproved P00 application source change: '+p)
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               print('active_phase='+data['active_phase'],file=out)
           print('Ledger structure and sequence validated. Human approval and physical evidence require separate verification.')
@@ -101,7 +118,13 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-disabled: false
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Cache Robolectric runtime SDK downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: p00-robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Install upstream SDK and NDK
         run: |
           set -euo pipefail
@@ -225,6 +248,35 @@ jobs:
       - name: Compile complete upstream release variants
         id: compile
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleRelease :app:assembleNouserlib
+      - name: Resolve pinned test dependencies with bounded network recovery
+        id: prefetch
+        env:
+          P00_TEST_JAVA_HOME: ${{ steps.testjdk.outputs.path }}
+        run: |
+          set -euo pipefail
+          test -x "$P00_TEST_JAVA_HOME/bin/java"
+          export JAVA_HOME="$P00_TEST_JAVA_HOME"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          for attempt in 1 2 3; do
+            log="evidence-p00/dependency-resolution-$attempt.txt"
+            if ./gradlew --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace -I docs/hamam/ci/p00-resolve-test-dependencies.gradle -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:p00ResolveReleaseTestDependencies 2>&1 | tee "$log"; then
+              echo "Pinned test dependency resolution succeeded on attempt $attempt"
+              exit 0
+            else
+              rc=$?
+            fi
+            if ! grep -Eiq 'HTTP (429|502|503|504)|status code (429|502|503|504)|Too Many Requests' "$log"; then
+              echo "::error::Non-transient dependency resolution failure; not retrying."
+              exit "$rc"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Dependency service unavailable after bounded attempts."
+              exit "$rc"
+            fi
+            delay=$((60 * 2 ** (attempt - 1)))
+            echo "Rate limit/service error; waiting $delay seconds before bounded retry."
+            sleep "$delay"
+          done
       - name: Run all original tests on unfiltered release variant (JDK 21 runtime)
         id: unit
         env:
@@ -237,7 +289,8 @@ jobs:
           java -version 2>&1 | tee evidence-p00/test-java.txt
           java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
           ./gradlew --no-daemon --version | tee evidence-p00/test-gradle-runtime.txt
-          ./gradlew --no-daemon --stacktrace --info --console=plain --rerun-tasks -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
+          # No build-cache reuse of test outputs; fresh checkout and no prior test task in this job.
+          ./gradlew --no-daemon --stacktrace --info --console=plain --no-build-cache -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
       - name: Audit actual unit-test XML and fail on missing or skipped tests
         id: audit
         if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
@@ -312,8 +365,18 @@ jobs:
               for (severity, rule), count in sorted(counts.items()):
                   print(f'{severity} {rule}: {count}')
           pathlib.Path('evidence-p00/lint-findings.json').write_text(json.dumps(findings, indent=2, ensure_ascii=False)+'\n')
-          if any(x['severity'] in ('Error', 'Fatal') for issues in findings.values() for x in issues):
-              raise SystemExit('Lint errors remain; owner-approved source remediation required, no suppression allowed')
+          PY
+      - name: Enforce zero Lint errors separately from report extraction
+        id: lintgate
+        if: ${{ !cancelled() && steps.lintinventory.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          reports = json.loads(pathlib.Path('evidence-p00/lint-findings.json').read_text())
+          errors = {v: sum(x['severity'] in ('Error','Fatal') for x in issues) for v,issues in reports.items()}
+          print('Lint errors per variant: ' + str(errors))
+          if set(errors) != {'release','nouserlib'} or any(errors.values()):
+              raise SystemExit('Lint quality gate FAILED; no suppression allowed')
           PY
       - name: Sign and verify full baseline candidate (not accepted)
         id: sign
@@ -397,14 +460,16 @@ jobs:
         env:
           DISCOVERY: ${{ steps.discover.outcome }}
           COMPILE: ${{ steps.compile.outcome }}
+          PREFETCH: ${{ steps.prefetch.outcome }}
           UNIT: ${{ steps.unit.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
           LINT: ${{ steps.lint.outcome }}
           LINT_INVENTORY: ${{ steps.lintinventory.outcome }}
+          LINT_GATE: ${{ steps.lintgate.outcome }}
           SIGN: ${{ steps.sign.outcome }}
         run: |
           set -euo pipefail
-          for status in "$DISCOVERY" "$COMPILE" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$SIGN"; do
+          for status in "$DISCOVERY" "$COMPILE" "$PREFETCH" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
             test "$status" = success
           done
           echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."

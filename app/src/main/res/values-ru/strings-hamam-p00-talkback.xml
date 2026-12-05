@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only; P00 missing TalkBack translations. -->
+<resources>
+    <string name="spoken_clipboard_suggestion">Предложение из буфера обмена</string>
+    <string name="spoken_description_mode_dpad">Режим клавиш направления</string>
+    <string name="spoken_description_mode_numpad">Режим цифровой клавиатуры</string>
+    <string name="spoken_description_mode_number">Режим ввода цифр</string>
+    <string name="spoken_description_mode_clipboard">Режим буфера обмена</string>
+    <string name="spoken_description_emoji_category_eight_smiley">Смайлики</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only; P00 missing TalkBack translations. -->
+<resources>
+    <string name="spoken_clipboard_suggestion">Vorschlag aus der Zwischenablage</string>
+    <string name="spoken_description_mode_dpad">Steuerkreuzmodus</string>
+    <string name="spoken_description_mode_numpad">Ziffernblockmodus</string>
+    <string name="spoken_description_mode_number">Zahlenmodus</string>
+    <string name="spoken_description_mode_clipboard">Zwischenablagemodus</string>
+    <string name="spoken_description_emoji_category_eight_smiley">Smileys</string>
+</resources>
