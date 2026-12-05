@@ -4,7 +4,7 @@
   "baseline_sha": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
   "active_phase": "P00",
   "foundation": "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED",
-  "notes": "P00 first CI run 47546222373: phase-governance passed; baseline build stopped before compilation (sdkmanager not found, exit 127, Ubuntu 26.04). Recovery candidate pins Ubuntu 24.04 and locates SDK manager explicitly. P00 remains blocked until successful verified build and all mandatory gates; P01-P13 remain pending. Main branch protection is not enabled; integration cannot configure it. Manual owner-controlled gate required until verified protection is active.",
+  "notes": "P00 remains BLOCKED. Second run 47546372322 governance SUCCESS; SDK setup FAILURE: platforms;android-37 not found, exit 1. Recovery checks official SDK manager channels 0–3, prefers stable exact API 37.0 package identifier, verifies platform metadata and rejects preview codenames. No app/toolchain version changes. No APK or tests verified yet. Main protection still unavailable via integration; owner-controlled manual gate required.",
   "phases": [
     {
       "id": "P00",
