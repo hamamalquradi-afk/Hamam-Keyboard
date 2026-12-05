@@ -164,41 +164,167 @@ jobs:
           java -version 2>&1 | tee evidence-p00/java.txt
           ./gradlew --version | tee evidence-p00/gradle.txt
           "$sdkmanager_bin" --sdk_root="$sdk_root" --list_installed > evidence-p00/sdk.txt
-      - name: Compile complete upstream release variants
-        run: ./gradlew --no-daemon --stacktrace assembleRelease assembleNouserlib
-      - name: Test unfiltered upstream release suite
-        run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest
-      - name: Lint upstream release
-        run: ./gradlew --no-daemon --stacktrace lintRelease
-      - name: Sign and verify complete baseline APK with disposable test identity
+      - name: Discover actual Gradle tasks and test sources
+        id: discover
         run: |
           set -euo pipefail
-          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
+          ./gradlew --no-daemon --console=plain :app:tasks --all | tee evidence-p00/gradle-tasks-default.txt
+          ./gradlew --no-daemon --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:tasks --all | tee evidence-p00/gradle-tasks-all-variants.txt
+          python3 - <<'PY'
+          import pathlib, re, json
+          out = pathlib.Path('evidence-p00')
+          tasks = (out / 'gradle-tasks-all-variants.txt').read_text()
+          required = ['assembleRelease', 'assembleNouserlib', 'testReleaseUnitTest', 'lintRelease', 'lintNouserlib']
+          for task in required:
+              if not re.search(r'^' + re.escape(task) + r'(?:\s|$)', tasks, re.M):
+                  raise SystemExit('Required task not discovered: ' + task)
+              print('Discovered: ' + task)
+          tests = {}
+          early_returns = []
+          for source in sorted(pathlib.Path('app/src/test').rglob('*.kt')):
+              text = source.read_text()
+              methods = re.findall(r'@Test(?:\s*\([^)]*\))?\s+(?:\w+\s+)*fun\s+(`[^`]+`|[A-Za-z_]\w*)\s*\(', text)
+              if not methods:
+                  continue
+              package = re.search(r'^package\s+([\w.]+)', text, re.M).group(1)
+              cls = re.search(r'^\s*class\s+(\w+)', text, re.M).group(1)
+              tests[package + '.' + cls] = [name.strip('`') for name in methods]
+              for i, line in enumerate(text.splitlines(), 1):
+                  if 'BuildConfig.BUILD_TYPE' in line and 'runTests' in line and 'return' in line:
+                      early_returns.append({'source': str(source), 'line': i, 'condition': line.strip()})
+          android_test_sources = sorted(str(p) for p in pathlib.Path('app/src/androidTest').rglob('*') if p.suffix in ('.kt', '.java'))
+          inventory = {'unit_test_classes': tests, 'declared_test_methods': sum(map(len, tests.values())),
+                       'runTests_early_returns': early_returns, 'instrumentation_sources': android_test_sources,
+                       'selected_variant': 'release', 'selected_task': ':app:testReleaseUnitTest'}
+          (out / 'test-inventory.json').write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + '\n')
+          print(json.dumps(inventory, indent=2, ensure_ascii=False))
+          if inventory['declared_test_methods'] != 181 or len(tests) != 14 or len(early_returns) != 3:
+              raise SystemExit('Unexpected inventory drift from pinned upstream baseline; review before continuing')
+          PY
+          ./gradlew --no-daemon --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest :app:lintRelease :app:lintNouserlib --dry-run | tee evidence-p00/gradle-test-lint-dry-run.txt
+          # Ensure all three required APK tools exist before spending time building.
+          tools=""
+          while IFS= read -r dir; do
+            if [ -x "$dir/apksigner" ] && [ -x "$dir/zipalign" ] && [ -x "$dir/aapt" ]; then
+              tools="$dir"
+              break
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr)
+          test -n "$tools"
+          printf 'APK_TOOLS=%s\n' "$tools" >> "$GITHUB_ENV"
+          "$tools/apksigner" version | tee evidence-p00/apksigner-version.txt
+          "$tools/aapt" version | tee evidence-p00/aapt-version.txt
+          printf '%s\n' "$tools" > evidence-p00/build-tools-path.txt
+      - name: Compile complete upstream release variants
+        id: compile
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleRelease :app:assembleNouserlib
+      - name: Run all original tests on unfiltered release variant
+        id: unit
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
+      - name: Audit actual unit-test XML and fail on missing or skipped tests
+        id: audit
+        if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee evidence-p00/test-summary.txt
+          import pathlib, json, xml.etree.ElementTree as ET
+          out = pathlib.Path('evidence-p00')
+          inventory = json.loads((out / 'test-inventory.json').read_text())
+          expected = {(cls, method) for cls, names in inventory['unit_test_classes'].items() for method in names}
+          files = sorted(pathlib.Path('app/build/test-results/testReleaseUnitTest').rglob('TEST-*.xml'))
+          seen, failed, skipped = set(), [], []
+          executed = 0
+          for path in files:
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  executed += 1
+                  key = (case.attrib.get('classname', ''), case.attrib.get('name', ''))
+                  seen.add(key)
+                  if case.find('failure') is not None or case.find('error') is not None:
+                      failed.append(key)
+                  if case.find('skipped') is not None:
+                      skipped.append(key)
+          # Some runners append [sdk] or (sdk) to names; match the exact name or its explicit parameter suffix.
+          def covered(key):
+              cls, method = key
+              return any(c == cls and (m == method or m.startswith(method+'[') or m.startswith(method+'(')) for c,m in seen)
+          missing = sorted(key for key in expected if not covered(key))
+          result = {'xml_files': len(files), 'declared_methods': len(expected), 'reported_cases': executed,
+                    'failed_cases': failed, 'skipped_cases': skipped, 'missing_methods': missing}
+          (out / 'test-summary.json').write_text(json.dumps(result, indent=2, ensure_ascii=False)+'\n')
+          print(json.dumps(result, indent=2, ensure_ascii=False))
+          if not files or missing or failed or skipped:
+              raise SystemExit('Unit-test coverage or success gate FAILED; no acceptance')
+          PY
+      - name: Lint both upstream release variants (independent diagnostic)
+        id: lint
+        if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
+        run: ./gradlew --no-daemon --stacktrace --console=plain --continue :app:lintRelease :app:lintNouserlib
+      - name: Sign and verify full baseline candidate (not accepted)
+        id: sign
+        if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          tools="$APK_TOOLS"
           test -x "$tools/apksigner"
-          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk')
+          test -x "$tools/zipalign"
+          test -x "$tools/aapt"
+          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
           key="$RUNNER_TEMP/p00-test.jks"
-          trap 'rm -f "$key" "$RUNNER_TEMP/p00-aligned.apk"' EXIT
+          aligned="$RUNNER_TEMP/p00-aligned.apk"
+          signed="$RUNNER_TEMP/p00-signed.apk"
+          trap 'rm -f "$key" "$aligned" "$signed"' EXIT
           password="$(openssl rand -hex 24)"
           echo "::add-mask::$password"
           keytool -genkeypair -keystore "$key" -storepass "$password" -keypass "$password" -alias baseline -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Hamam P00 disposable test only' -noprompt
-          "$tools/zipalign" -f -P 16 4 "${apks[0]}" "$RUNNER_TEMP/p00-aligned.apk"
-          apk=evidence-p00/HeliBoard-4.2-P00-test.apk
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias baseline --ks-pass "pass:$password" --key-pass "pass:$password" --out "$apk" "$RUNNER_TEMP/p00-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee evidence-p00/signature.txt
-          "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/aapt" dump badging "$apk" > evidence-p00/manifest.txt
-          unzip -Z1 "$apk" | grep '^lib/' > evidence-p00/native-libraries.txt
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            grep -q "^lib/$abi/" evidence-p00/native-libraries.txt
-          done
-          sha256sum "$apk" | tee evidence-p00/apk-sha256.txt
-          stat -c '%s' "$apk" | tee evidence-p00/apk-bytes.txt
-      - name: Upload baseline APK and verified metadata
+          "$tools/zipalign" -f -P 16 4 "${apks[0]}" "$aligned"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias baseline --ks-pass "pass:$password" --key-pass "pass:$password" --out "$signed" "$aligned"
+          "$tools/apksigner" verify --verbose --print-certs "$signed" | tee evidence-p00/signature.txt
+          "$tools/zipalign" -c -v -P 16 4 "$signed" | tee evidence-p00/zipalign.txt
+          "$tools/aapt" dump badging "$signed" | tee evidence-p00/manifest.txt
+          python3 - "$signed" <<'PY'
+          import pathlib, re, sys, zipfile
+          out = pathlib.Path('evidence-p00')
+          text = (out/'manifest.txt').read_text()
+          expected = [r"package: name='helium314\.keyboard' versionCode='4201' versionName='4\.2'",
+                      r"(?m)^sdkVersion:'21'", r"(?m)^targetSdkVersion:'37(?:\.0)?'"]
+          for pattern in expected:
+              if not re.search(pattern, text):
+                  raise SystemExit('APK metadata validation failed: ' + pattern)
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              if z.testzip() is not None:
+                  raise SystemExit('APK archive integrity failure')
+              names = set(z.namelist())
+              for abi in ('arm64-v8a','armeabi-v7a','x86','x86_64'):
+                  if 'lib/'+abi+'/libjni_latinime.so' not in names:
+                      raise SystemExit('Missing native IME library: '+abi)
+              dictionaries = sorted(p for p in pathlib.Path('app/src/main/assets').rglob('*.dict') if p.is_file())
+              missing = [str(p) for p in dictionaries if 'assets/'+p.relative_to('app/src/main/assets').as_posix() not in names]
+              if missing:
+                  raise SystemExit('Missing bundled dictionary assets: '+str(missing))
+              (out/'native-libraries.txt').write_text('\n'.join(sorted(n for n in names if n.startswith('lib/')))+'\n')
+              (out/'dictionary-assets.txt').write_text('\n'.join(map(str,dictionaries))+'\n')
+          sig = (out/'signature.txt').read_text()
+          if not re.search(r'(?i)certificate SHA-256 digest:\s*[a-f0-9]{64}', sig):
+              raise SystemExit('Missing verified signer certificate SHA-256')
+          print('Package, version, SDK metadata, native ABIs, dictionary assets and signer verified')
+          PY
+          mkdir -p evidence-p00/candidate
+          mv "$signed" evidence-p00/candidate/HeliBoard-4.2-P00-test.apk
+          (cd evidence-p00/candidate && sha256sum HeliBoard-4.2-P00-test.apk | tee ../apk-sha256.txt && sha256sum -c ../apk-sha256.txt)
+          stat -c '%s' evidence-p00/candidate/HeliBoard-4.2-P00-test.apk | tee evidence-p00/apk-bytes.txt
+      - name: Upload verified APK as UNACCEPTED diagnostic candidate
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Hamam-P00-HeliBoard-4.2-baseline
-          path: evidence-p00/
+          name: Hamam-P00-HeliBoard-4.2-UNACCEPTED-candidate
+          path: |
+            evidence-p00/candidate/*.apk
+            evidence-p00/*.txt
+            evidence-p00/*.json
+            evidence-p00/*.properties
           if-no-files-found: error
       - name: Archive actual test and lint reports
         if: always()
@@ -210,4 +336,20 @@ jobs:
             app/build/test-results/
             evidence-p00/*.txt
             evidence-p00/*.properties
+            evidence-p00/*.json
           if-no-files-found: warn
+      - name: Enforce mandatory automated gates
+        if: always()
+        env:
+          DISCOVERY: ${{ steps.discover.outcome }}
+          COMPILE: ${{ steps.compile.outcome }}
+          UNIT: ${{ steps.unit.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
+          LINT: ${{ steps.lint.outcome }}
+          SIGN: ${{ steps.sign.outcome }}
+        run: |
+          set -euo pipefail
+          for status in "$DISCOVERY" "$COMPILE" "$UNIT" "$AUDIT" "$LINT" "$SIGN"; do
+            test "$status" = success
+          done
+          echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."

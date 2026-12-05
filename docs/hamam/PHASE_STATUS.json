@@ -4,7 +4,7 @@
   "baseline_sha": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
   "active_phase": "P00",
   "foundation": "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED",
-  "notes": "P00 BLOCKED. Run 47547668312 located and installed official stable platforms;android-37.0 revision 2 and pinned NDK; SDK metadata validation failed because the prior check expected integer 37 and REL rather than actual 37.0 and empty final codenames. CI-only correction validates exact 37/37.0, stable channel, base SDK, final codenames, preview SDK zero and no beta. No app or toolchain version changes. Build, tests, APK, device, security/performance and owner approval remain unverified. P01–P13 PENDING.",
+  "notes": "P00 BLOCKED. Run 47549596419 validated stable SDK 37.0, pinned NDK/JDK/Gradle and compiled assembleRelease + assembleNouserlib (109 tasks executed, BUILD SUCCESSFUL); unit task selection failed before running tests. Recovery discovers default and expanded Gradle task lists, enables all build-type unit-test tasks via CI-only official AGP property, requires unfiltered release unit tests and XML audit of all 181 declared methods in 14 classes. Independent lint and signing diagnostics may run on failed tests but never waive gate failure; any signed APK is an UNACCEPTED candidate. Known runTests early returns documented. P01–P13 remain PENDING; physical tests, inventory/security/performance and owner approval remain mandatory.",
   "phases": [
     {
       "id": "P00",
