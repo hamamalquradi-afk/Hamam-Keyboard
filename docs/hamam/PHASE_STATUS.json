@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "plan_version": "1.0",
+  "baseline_sha": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
+  "active_phase": "P00",
+  "foundation": "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED",
+  "notes": "No build, APK, automated test, physical device test or owner gate approval recorded yet. P00 must complete before P01.",
+  "phases": [
+    {
+      "id": "P00",
+      "version": "baseline-v4.2",
+      "status": "IN_PROGRESS",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P01",
+      "version": "0.1.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P02",
+      "version": "0.2.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P03",
+      "version": "0.3.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P04",
+      "version": "0.4.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P05",
+      "version": "0.5.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P06",
+      "version": "0.6.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P07",
+      "version": "0.7.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P08",
+      "version": "0.8.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P09",
+      "version": "0.9.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P10",
+      "version": "0.10.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P11",
+      "version": "0.11.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P12",
+      "version": "1.0.0-RC1",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    },
+    {
+      "id": "P13",
+      "version": "1.0.0",
+      "status": "PENDING",
+      "accepted_sha": null,
+      "successful_run_url": null,
+      "apk_sha256": null,
+      "evidence_path": null,
+      "owner_approval": null
+    }
+  ],
+  "deferred": [
+    "V2.0.0 Hamam AI"
+  ]
+}
