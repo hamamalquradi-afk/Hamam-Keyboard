@@ -27,4 +27,7 @@ jobs:
       - name: Validate live ledger, delegated authority, transitions and references
         env:
           BASE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_CREATED: ${{ github.event.created }}
         run: python3 docs/hamam/ci/validate_phase_governance.py

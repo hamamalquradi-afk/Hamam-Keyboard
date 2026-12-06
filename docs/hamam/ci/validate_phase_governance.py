@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 BASELINE = "0c60dffb03a4e2e7a37cb82210f5299f93c03979"
 BACKUP = "106386356f0ff5b13ab6617bca4d1cea4d9513e6"
 MIGRATION_BASE = "23f104839c47bb66ebe69f548f8867992d8989cf"
+MIGRATION_BRANCH_REF = "refs/heads/p00/hk-p00-t001-gov-20261207"
+ZERO_SHA = "0" * 40
 LEDGER = "docs/hamam/PHASE_STATUS.json"
 AUTH = "docs/hamam/evidence/P00/owner-delegated-engineering-authorization.md"
 AUTH_REF = "Sentinel_b350c21d3a588191bc0f09b5f9a15ba0"
@@ -223,13 +225,47 @@ def validate_p00(repo):
         else:
             require(path == "AGENTS.md" or path.startswith("docs/hamam/") or path.startswith(".github/workflows/"), "Unapproved P00 application source change: " + path)
 
+def resolve_base_sha(base_sha, event_name, event_ref, event_created, repo):
+    """Resolve only event-authenticated bases; never guess a moving branch tip."""
+    base = base_sha or ""
+    created = event_created or ""
+    require(event_name in {"push", "pull_request", "workflow_dispatch"}, "Missing or unsupported GitHub event")
+    require(created in {"", "false", "true"}, "Malformed GitHub event.created value")
+
+    if created == "true":
+        require(event_name == "push", "Branch-creation context is only valid for push events")
+        require(event_ref == MIGRATION_BRANCH_REF, "Branch creation is not on the authorized governance branch")
+        require(base == ZERO_SHA, "Branch creation requires the all-zero before SHA")
+        require(digest(MIGRATION_BASE, 40), "Pinned migration base is malformed")
+        require(repo.ancestor(MIGRATION_BASE), "Pinned migration base is not an ancestor of the candidate")
+        return MIGRATION_BASE
+
+    if event_name == "workflow_dispatch":
+        if base and base != ZERO_SHA:
+            require(digest(base, 40), "Malformed manual-dispatch base SHA")
+            require(repo.ancestor(base), "Manual-dispatch base SHA is not an ancestor of the candidate")
+            return base
+        # Preserve the existing manual-dispatch behavior, but resolve and verify
+        # the checked-out commit's immutable parent rather than a branch name.
+        parent = repo.git("rev-parse", "HEAD^")
+        require(digest(parent, 40), "Manual dispatch has no valid parent commit")
+        require(repo.ancestor(parent), "Manual-dispatch parent is not an ancestor of the candidate")
+        return parent
+
+    require(digest(base, 40), "Missing or malformed event base SHA")
+    require(repo.ancestor(base), "Event base SHA is not an ancestor of the candidate")
+    return base
+
+
 def main():
     repo = Repo(Path.cwd())
-    base = os.environ.get("BASE_SHA", "")
-    if not base or base == "0" * 40:
-        require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "Missing event base SHA")
-        base = repo.git("rev-parse", "HEAD^")
-    require(digest(base, 40), "Invalid base SHA")
+    base = resolve_base_sha(
+        os.environ.get("BASE_SHA"),
+        os.environ.get("EVENT_NAME", os.environ.get("GITHUB_EVENT_NAME", "")),
+        os.environ.get("EVENT_REF", os.environ.get("GITHUB_REF", "")),
+        os.environ.get("EVENT_CREATED", ""),
+        repo,
+    )
     data = load_json(repo.read(LEDGER))
     old = load_json(repo.read(LEDGER, base))
     active, migration = validate(data, old, repo, base)

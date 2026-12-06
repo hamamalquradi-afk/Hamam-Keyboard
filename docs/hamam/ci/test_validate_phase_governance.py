@@ -13,6 +13,11 @@ class FixtureRepo:
         self.files = {v.AUTH: "Owner authority, not acceptance"}
         self.diffs = {BASE: set(v.GOV_PATHS), v.BASELINE: set(v.GOV_PATHS), HEAD: {v.LEDGER, PREFIX+"report.md", PREFIX+"runtime.json", PREFIX+"runtime-log.txt", PREFIX+"delegated-acceptance.json"}}
         self.refs = {"baseline-v4.2": v.BASELINE, "upstream-main-backup": v.BACKUP}
+        self.parent = BASE
+    def git(self, *args):
+        if args == ("rev-parse", "HEAD^"):
+            return self.parent
+        raise AssertionError("Unexpected fixture git command: " + repr(args))
     def ref(self, name):
         return self.refs[name]
     def ancestor(self, sha, head="HEAD"):
@@ -47,6 +52,65 @@ def legacy(data):
         del p["delegated_acceptance"]
         p["owner_approval"] = None
     return old
+
+class EventBaseResolutionTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = FixtureRepo()
+    def resolve(self, base, event, ref="refs/heads/p00/hk-p00-t001-gov-20261207", created=""):
+        return v.resolve_base_sha(base, event, ref, created, self.repo)
+    def test_new_branch_creation_uses_pinned_migration_base(self):
+        self.assertEqual(self.resolve("0"*40, "push", created="true"), v.MIGRATION_BASE)
+    def test_new_branch_creation_wrong_branch_rejected(self):
+        with self.assertRaisesRegex(ValueError, "authorized governance branch"):
+            self.resolve("0"*40, "push", ref="refs/heads/p00/other", created="true")
+    def test_new_branch_creation_requires_push_event(self):
+        with self.assertRaisesRegex(ValueError, "only valid for push"):
+            self.resolve("0"*40, "pull_request", created="true")
+    def test_new_branch_creation_requires_zero_before_sha(self):
+        with self.assertRaisesRegex(ValueError, "all-zero before SHA"):
+            self.resolve(v.MIGRATION_BASE, "push", created="true")
+    def test_new_branch_creation_requires_true_created_flag(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed"):
+            self.resolve("0"*40, "push", created="false")
+    def test_new_branch_creation_rejects_malformed_created_flag(self):
+        with self.assertRaisesRegex(ValueError, "Malformed GitHub event.created"):
+            self.resolve("0"*40, "push", created="yes")
+    def test_new_branch_creation_requires_pinned_base_ancestry(self):
+        self.repo.ancestor = lambda sha, head="HEAD": False
+        with self.assertRaisesRegex(ValueError, "Pinned migration base is not an ancestor"):
+            self.resolve("0"*40, "push", created="true")
+    def test_normal_push_uses_explicit_before_sha(self):
+        self.assertEqual(self.resolve(v.MIGRATION_BASE, "push", created="false"), v.MIGRATION_BASE)
+    def test_normal_push_rejects_missing_before_sha(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed event base SHA"):
+            self.resolve("", "push", created="false")
+    def test_normal_push_rejects_malformed_before_sha(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed event base SHA"):
+            self.resolve("not-a-sha", "push", created="false")
+    def test_normal_push_rejects_zero_before_without_creation_event(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed event base SHA"):
+            self.resolve("0"*40, "push", created="false")
+    def test_normal_push_rejects_unrelated_base(self):
+        with self.assertRaisesRegex(ValueError, "not an ancestor"):
+            self.resolve("3"*40, "push", created="false")
+    def test_pull_request_uses_explicit_base_sha(self):
+        self.assertEqual(self.resolve(v.MIGRATION_BASE, "pull_request", ref="refs/pull/1/merge"), v.MIGRATION_BASE)
+    def test_pull_request_rejects_missing_base_sha(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed event base SHA"):
+            self.resolve("", "pull_request", ref="refs/pull/1/merge")
+    def test_manual_dispatch_preserves_verified_parent_fallback(self):
+        self.assertEqual(self.resolve("", "workflow_dispatch"), BASE)
+    def test_manual_dispatch_rejects_invalid_parent(self):
+        self.repo.parent = "not-a-sha"
+        with self.assertRaisesRegex(ValueError, "no valid parent commit"):
+            self.resolve("", "workflow_dispatch")
+    def test_manual_dispatch_rejects_malformed_explicit_base(self):
+        with self.assertRaisesRegex(ValueError, "Malformed manual-dispatch base SHA"):
+            self.resolve("not-a-sha", "workflow_dispatch")
+    def test_unsupported_event_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unsupported GitHub event"):
+            self.resolve(v.MIGRATION_BASE, "schedule")
+
 
 class GovernanceTests(unittest.TestCase):
     def setUp(self):
