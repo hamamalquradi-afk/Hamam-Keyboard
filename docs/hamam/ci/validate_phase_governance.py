@@ -1,0 +1,248 @@
+"""Phase ledger structural validation. No external approval or test authentication."""
+import datetime as dt
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+BASELINE = "0c60dffb03a4e2e7a37cb82210f5299f93c03979"
+BACKUP = "106386356f0ff5b13ab6617bca4d1cea4d9513e6"
+MIGRATION_BASE = "23f104839c47bb66ebe69f548f8867992d8989cf"
+LEDGER = "docs/hamam/PHASE_STATUS.json"
+AUTH = "docs/hamam/evidence/P00/owner-delegated-engineering-authorization.md"
+AUTH_REF = "Sentinel_b350c21d3a588191bc0f09b5f9a15ba0"
+AUTH_BLOB = "df26f450fac05cec2e3a8e84f3b7436cae343743"
+AUTHORITY = {
+    "authorization_reference": AUTH_REF,
+    "authorized_agent": "ChatGPT DOT",
+    "authorized_on": "2026-12-06",
+    "record_path": AUTH,
+    "scope": [
+        "engineering_decisions_within_approved_v1_scope",
+        "implementation_and_repository_changes_within_approved_scope",
+        "build_and_ci_management",
+        "automated_and_cloud_runtime_testing",
+        "evidence_backed_technical_phase_acceptance",
+        "sequential_phase_progression_after_all_gates_pass",
+        "verified_final_v1_release_with_existing_signing_controls",
+    ],
+    "limits": dict.fromkeys([
+        "product_scope_changes_require_separate_owner_approval",
+        "paid_services_and_external_financial_commitments_require_owner_approval",
+        "provider_and_license_constraints_remain_unchanged",
+        "signing_identity_and_private_key_safeguards_remain_unchanged",
+        "credentials_must_not_be_exposed_or_committed",
+        "upstream_ai_generated_prs_and_issues_are_prohibited",
+        "authorization_does_not_accept_any_candidate_or_phase",
+    ], True),
+}
+IDS = [f"P{i:02}" for i in range(14)]
+VERSIONS = ["baseline-v4.2"] + [f"0.{i}.0" for i in range(1, 12)] + ["1.0.0-RC1", "1.0.0"]
+STATES = {"PENDING", "IN_PROGRESS", "BLOCKED", "AWAITING_DELEGATED_ACCEPTANCE", "PASS"}
+FIELDS = ("accepted_sha", "successful_run_url", "apk_sha256", "evidence_path", "delegated_acceptance")
+TOP = {"schema_version", "plan_version", "baseline_sha", "active_phase", "foundation", "notes", "delegated_authority", "phases", "deferred"}
+DECISION_KEYS = {"decision", "decision_type", "agent_identity", "accepted_at", "authorization_reference", "candidate_sha", "successful_run_url", "apk_sha256", "phase_evidence_path", "runtime_evidence_path", "runtime_environment", "device_model", "android_api", "hardware_gate", "hardware_rationale", "decision_record_path"}
+RUNTIME_KEYS = {"candidate_sha", "apk_sha256", "runtime_environment", "device_model", "android_api", "hardware_gate", "hardware_rationale", "result", "test_evidence_paths"}
+GOV_PATHS = {
+    "AGENTS.md", "docs/hamam/MASTER_SPEC.md", "docs/hamam/ROADMAP.md",
+    "docs/hamam/PHASE_GATES.md", LEDGER, "docs/hamam/ACCEPTANCE_TEMPLATE.md",
+    AUTH, "docs/hamam/evidence/P00/attempt-47573072473.md",
+    ".github/workflows/hamam-phase-ci.yml", ".github/workflows/hamam-governance-validation.yml",
+    "docs/hamam/ci/validate_phase_governance.py", "docs/hamam/ci/test_validate_phase_governance.py",
+}
+TRANSLATIONS = {f"app/src/main/res/values-{lang}/strings-hamam-p00-talkback.xml"
+                for lang in "ar de es fr it ja ko nl pt ru tr".split()}
+KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
+        "spoken_description_mode_numpad", "spoken_description_mode_number",
+        "spoken_description_mode_clipboard", "spoken_description_emoji_category_eight_smiley"}
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "Duplicate JSON key: " + key)
+        result[key] = value
+    return result
+
+def load_json(text):
+    return json.loads(text, object_pairs_hook=unique_pairs)
+
+def digest(value, length):
+    return isinstance(value, str) and bool(re.fullmatch(f"[0-9a-f]{{{length}}}", value)) and value != "0" * length
+
+def valid_text(value):
+    return isinstance(value, str) and bool(value.strip()) and value.strip().lower() not in {"n/a", "none", "unknown", "tbd", "placeholder", "pending", "todo"}
+
+def typed_equal(a, b):
+    return json.dumps(a, sort_keys=True, separators=(",", ":")) == json.dumps(b, sort_keys=True, separators=(",", ":"))
+
+class Repo:
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.root), *args], text=True).strip()
+    def ancestor(self, sha, head="HEAD"):
+        return subprocess.run(["git", "-C", str(self.root), "merge-base", "--is-ancestor", sha, head], capture_output=True).returncode == 0
+    def read(self, path, revision=None):
+        if revision:
+            return self.git("show", f"{revision}:{path}")
+        return (self.root / path).read_text(encoding="utf-8")
+    def blob(self, path, revision="HEAD"):
+        return self.git("rev-parse", f"{revision}:{path}")
+    def exists_at(self, path, revision):
+        return subprocess.run(["git", "-C", str(self.root), "cat-file", "-e", f"{revision}:{path}"], capture_output=True).returncode == 0
+    def changed(self, base):
+        return set(self.git("diff", "--no-renames", "--name-only", base, "HEAD").splitlines())
+    def ref(self, branch):
+        return self.git("rev-parse", "--verify", "refs/remotes/origin/" + branch)
+    def evidence(self, path, phase):
+        require(isinstance(path, str) and "\\" not in path, "Invalid evidence path")
+        p = PurePosixPath(path)
+        parent = PurePosixPath("docs/hamam/evidence") / phase
+        require(not p.is_absolute() and str(p) == path and ".." not in p.parts and p.is_relative_to(parent) and p != parent, "Evidence outside phase")
+        file = self.root / path
+        require(file.is_file() and file.resolve().is_relative_to(self.root / parent) and file.resolve() == file and file.stat().st_size > 0, "Missing/unsafe/empty evidence: " + path)
+        require(self.exists_at(path, "HEAD"), "Evidence not tracked at HEAD")
+        require(path != AUTH and not path.endswith("/owner-defect-correction-authorization.md"), "Authorization is not candidate evidence")
+        return self.read(path)
+
+def first_open(phases):
+    return next((i for i, p in enumerate(phases) if p["status"] != "PASS"), len(phases))
+
+def validate_decision(p, repo):
+    d = p["delegated_acceptance"]
+    require(isinstance(d, dict) and set(d) == DECISION_KEYS, "Missing/invalid delegated decision fields")
+    require(d["decision"] == "ACCEPTED" and d["decision_type"] == "DELEGATED_TECHNICAL_ACCEPTANCE", "Invalid decision")
+    require(d["agent_identity"] == AUTHORITY["authorized_agent"] and d["authorization_reference"] == AUTH_REF, "Unauthorized accepting agent/reference")
+    require(isinstance(d["accepted_at"], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", d["accepted_at"]), "Invalid acceptance timestamp")
+    accepted = dt.datetime.fromisoformat(d["accepted_at"].replace("Z", "+00:00"))
+    require(accepted.astimezone(dt.timezone.utc).date() >= dt.date(2026, 12, 6), "Acceptance predates authority")
+    for dk, pk in (("candidate_sha", "accepted_sha"), ("successful_run_url", "successful_run_url"),
+                   ("apk_sha256", "apk_sha256"), ("phase_evidence_path", "evidence_path")):
+        require(d[dk] == p[pk], "Decision/ledger mismatch: " + dk)
+    require(digest(p["accepted_sha"], 40) and repo.ancestor(p["accepted_sha"]), "Invalid accepted SHA or lineage")
+    require(digest(p["apk_sha256"], 64), "Invalid APK hash")
+    require(isinstance(p["successful_run_url"], str) and re.fullmatch(r"https://github\.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/[1-9][0-9]*", p["successful_run_url"]), "Invalid successful run URL")
+    require(d["runtime_environment"] in {"ANDROID_EMULATOR", "CLOUD_PHYSICAL_DEVICE", "OWNER_PHYSICAL_DEVICE"}, "Invalid runtime environment")
+    require(valid_text(d["device_model"]) and type(d["android_api"]) is int and d["android_api"] > 0, "Missing device/API")
+    require(d["hardware_gate"] in {"PASS", "NOT_REQUIRED"} and valid_text(d["hardware_rationale"]), "Hardware gate unresolved")
+    require(not (d["runtime_environment"] == "ANDROID_EMULATOR" and d["hardware_gate"] == "PASS"), "Emulator cannot establish physical hardware gate")
+    require(d["decision_record_path"] == f"docs/hamam/evidence/{p['id']}/delegated-acceptance.json", "Invalid decision record path")
+    paths = [p["evidence_path"], d["runtime_evidence_path"], d["decision_record_path"]]
+    require(all(isinstance(x, str) for x in paths) and len(set(paths)) == 3, "Distinct evidence records required")
+    report = repo.evidence(paths[0], p["id"])
+    require(valid_text(report), "Empty phase evidence")
+    runtime = load_json(repo.evidence(paths[1], p["id"]))
+    require(isinstance(runtime, dict) and set(runtime) == RUNTIME_KEYS, "Invalid runtime record")
+    for k in RUNTIME_KEYS - {"result", "test_evidence_paths"}:
+        require(typed_equal(runtime[k], d[k]), "Runtime/decision mismatch: " + k)
+    require(runtime["result"] == "PASS", "Runtime not PASS")
+    links = runtime["test_evidence_paths"]
+    require(isinstance(links, list) and bool(links) and all(isinstance(x, str) for x in links) and len(set(links)) == len(links), "Missing runtime test evidence")
+    for link in links:
+        require(link not in paths, "Circular runtime evidence")
+        require(valid_text(repo.evidence(link, p["id"])), "Empty runtime test evidence")
+    require(typed_equal(load_json(repo.evidence(paths[2], p["id"])), d), "Decision record does not match ledger")
+    return paths + links
+
+def validate(data, old, repo, base):
+    require(isinstance(data, dict) and set(data) == TOP, "Invalid ledger fields")
+    require(type(data["schema_version"]) is int and data["schema_version"] == 2 and data["plan_version"] == "1.0", "Unknown ledger schema or plan")
+    require(data["baseline_sha"] == BASELINE and data["foundation"] == "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED", "Baseline/foundation changed")
+    require(data["deferred"] == ["V2.0.0 Hamam AI"], "Deferred scope changed")
+    require(valid_text(data["notes"]), "Missing ledger notes")
+    require(typed_equal(data["delegated_authority"], AUTHORITY), "Invalid delegated authority or limits")
+    require(repo.blob(AUTH) == AUTH_BLOB, "Authorization record changed or missing")
+    require(repo.ref("baseline-v4.2") == BASELINE and repo.ref("upstream-main-backup") == BACKUP, "Reference branch changed")
+    require(repo.ancestor(BASELINE), "Baseline outside candidate lineage")
+    phases = data["phases"]
+    require(isinstance(phases, list) and len(phases) == len(IDS), "Invalid phase count")
+    accepted_paths = {}
+    for i, p in enumerate(phases):
+        require(isinstance(p, dict) and set(p) == {"id", "version", "status", *FIELDS}, "Invalid phase fields")
+        require(p["id"] == IDS[i] and p["version"] == VERSIONS[i], "Phase order/version changed")
+        require(p["status"] in STATES, "Invalid phase state")
+    first = first_open(phases)
+    require(data["active_phase"] == IDS[min(first, 13)], "Active phase mismatch")
+    for i, p in enumerate(phases):
+        if i < first:
+            accepted_paths[i] = validate_decision(p, repo)
+        else:
+            require(i == first or p["status"] == "PENDING", "Later phase started early")
+            require(all(p[k] is None for k in FIELDS), "Unaccepted phase contains acceptance fields")
+    require(digest(base, 40) and repo.ancestor(base), "Missing/invalid base SHA or lineage")
+    require(isinstance(old, dict) and old.get("plan_version") == "1.0" and old.get("baseline_sha") == BASELINE and old.get("deferred") == data["deferred"], "Invalid previous ledger")
+    old_phases = old["phases"]
+    require([p["id"] for p in old_phases] == IDS and [p["version"] for p in old_phases] == VERSIONS, "Previous phase identity/version changed")
+    old_first = first_open(old_phases)
+    changed = repo.changed(base)
+    migration = old.get("schema_version") == 1
+    if migration:
+        require(base == MIGRATION_BASE and old_first == first == 0 and old["active_phase"] == data["active_phase"] == "P00", "Unauthorized schema migration")
+        require([p["status"] for p in old_phases] == [p["status"] for p in phases] == ["BLOCKED"] + ["PENDING"] * 13, "Migration changed phase state")
+        for p in old_phases:
+            require(all(k in p and p[k] is None for k in (*FIELDS[:-1], "owner_approval")), "Cannot migrate existing candidate acceptance")
+        require(bool(changed) and changed <= GOV_PATHS, "Migration contains non-governance changes")
+    else:
+        require(old.get("schema_version") == 2 and typed_equal(old.get("delegated_authority"), data["delegated_authority"]), "Unauthorized authority/schema change")
+        require(first <= old_first + 1, "More than one phase accepted at once")
+        if first > old_first:
+            require(old_first < 14 and old_phases[old_first]["status"] == "AWAITING_DELEGATED_ACCEPTANCE", "PASS requires prior AWAITING_DELEGATED_ACCEPTANCE")
+            newly = phases[old_first]
+            after_candidate = repo.changed(newly["accepted_sha"])
+            require(all(path == LEDGER or path.startswith(f"docs/hamam/evidence/{newly['id']}/") for path in after_candidate), "Code or configuration changed after tested candidate")
+        if first < old_first:
+            require(phases[first]["status"] == "BLOCKED", "Reopened phase must be BLOCKED")
+        for i, p in enumerate(phases):
+            if i < min(first, old_first):
+                require(typed_equal(p, old_phases[i]), "Previously accepted ledger evidence changed")
+                for path in accepted_paths[i]:
+                    require(repo.blob(path, base) == repo.blob(path), "Previously accepted evidence file changed")
+            if i > old_first and first >= old_first:
+                require(typed_equal(p, old_phases[i]), "Later phase changed in same transition")
+    if first == 0 or old_first == 0:
+        validate_p00(repo)
+    return data["active_phase"], migration
+
+def validate_p00(repo):
+    changed = repo.changed(BASELINE)
+    if changed & TRANSLATIONS:
+        require(repo.exists_at("docs/hamam/evidence/P00/owner-defect-correction-authorization.md", "HEAD"), "Missing original P00 defect authorization")
+    for path in changed:
+        if path in TRANSLATIONS:
+            require(not repo.exists_at(path, BASELINE), "Translation addition would replace baseline file")
+            root = ET.fromstring(repo.read(path))
+            require(root.tag == "resources" and not root.attrib and len(root) == len(KEYS), "Invalid approved translation resource")
+            require(all(e.tag == "string" and set(e.attrib) == {"name"} and len(e) == 0 and e.text and e.text.strip() for e in root), "Unexpected translation structure")
+            require({e.attrib["name"] for e in root} == KEYS, "Unexpected translated resource keys")
+        else:
+            require(path == "AGENTS.md" or path.startswith("docs/hamam/") or path.startswith(".github/workflows/"), "Unapproved P00 application source change: " + path)
+
+def main():
+    repo = Repo(Path.cwd())
+    base = os.environ.get("BASE_SHA", "")
+    if not base or base == "0" * 40:
+        require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "Missing event base SHA")
+        base = repo.git("rev-parse", "HEAD^")
+    require(digest(base, 40), "Invalid base SHA")
+    data = load_json(repo.read(LEDGER))
+    old = load_json(repo.read(LEDGER, base))
+    active, migration = validate(data, old, repo, base)
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as out:
+            print("active_phase=" + active, file=out)
+            print("governance_only=" + str(migration).lower(), file=out)
+    print(f"Ledger validation PASS: {active}; P00={data['phases'][0]['status']}; accepted={first_open(data['phases'])}/14; governance_only={str(migration).lower()}")
+    print("CI validates structure/lineage only; agent must independently verify authorization, identity, workflow outcome, APK and runtime evidence.")
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError, ET.ParseError) as exc:
+        raise SystemExit(f"Governance validation FAILED: {exc}") from exc

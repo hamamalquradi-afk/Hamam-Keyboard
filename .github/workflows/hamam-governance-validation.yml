@@ -1,0 +1,30 @@
+name: Hamam governance-only validation
+on:
+  push:
+    branches:
+      - 'p00/hk-p00-t001-gov-*'
+    paths:
+      - 'AGENTS.md'
+      - 'docs/hamam/**'
+      - '.github/workflows/hamam-phase-ci.yml'
+      - '.github/workflows/hamam-governance-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  governance-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run governance positive and negative fixtures
+        run: python3 -m unittest discover -s docs/hamam/ci -p 'test_validate_phase_governance.py' -v
+      - name: Validate live ledger, delegated authority, transitions and references
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: python3 docs/hamam/ci/validate_phase_governance.py

@@ -15,90 +15,24 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       active_phase: ${{ steps.ledger.outputs.active_phase }}
+      governance_only: ${{ steps.ledger.outputs.governance_only }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate ledger and transitions
+      - name: Run governance positive and negative fixtures
+        run: python3 -m unittest discover -s docs/hamam/ci -p 'test_validate_phase_governance.py' -v
+      - name: Validate delegated authority, ledger, transitions and references
         id: ledger
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
-          root = pathlib.Path.cwd()
-          ledger = 'docs/hamam/PHASE_STATUS.json'
-          data = json.loads(pathlib.Path(ledger).read_text())
-          phases = data['phases']
-          states = {'PENDING','IN_PROGRESS','BLOCKED','AWAITING_OWNER','PASS'}
-          required = ('accepted_sha','successful_run_url','apk_sha256','evidence_path','owner_approval')
-          def require(ok, msg):
-              if not ok:
-                  raise SystemExit(msg)
-          require(data['schema_version'] == 1 and data['plan_version'] == '1.0', 'Unknown ledger schema or plan')
-          require(data['baseline_sha'] == '0c60dffb03a4e2e7a37cb82210f5299f93c03979', 'Baseline changed')
-          require([p['id'] for p in phases] == [f'P{i:02}' for i in range(14)], 'Invalid phase order')
-          require(all(p['status'] in states for p in phases), 'Invalid phase status')
-          require(data.get('deferred') == ['V2.0.0 Hamam AI'], 'Deferred scope changed')
-          first = next((i for i,p in enumerate(phases) if p['status'] != 'PASS'), len(phases))
-          require(data['active_phase'] == phases[min(first,len(phases)-1)]['id'], 'Active phase mismatch')
-          for i,p in enumerate(phases):
-              require(all(k in p for k in required), 'Missing evidence fields')
-              if i < first:
-                  require(all(p[k] for k in required), 'PASS without complete evidence')
-                  require(re.fullmatch('[0-9a-f]{40}',p['accepted_sha']), 'Invalid accepted SHA')
-                  require(re.fullmatch('[0-9a-f]{64}',p['apk_sha256']), 'Invalid APK hash')
-                  require(re.fullmatch(r'https://github.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/[0-9]+',p['successful_run_url']), 'Invalid run URL')
-                  evidence = (root / p['evidence_path']).resolve()
-                  require(evidence.is_relative_to(root / 'docs/hamam/evidence' / p['id']) and evidence.is_file(), 'Missing phase evidence file')
-                  require(subprocess.run(['git','merge-base','--is-ancestor',p['accepted_sha'],'HEAD']).returncode == 0, 'Accepted SHA not in candidate lineage')
-              else:
-                  require(i == first or p['status'] == 'PENDING', 'Later phase started early')
-                  require(all(p[k] is None for k in required), 'Unaccepted phase contains acceptance fields')
-          base = os.environ.get('BASE_SHA','')
-          if base and base != '0'*40:
-              previous = json.loads(subprocess.check_output(['git','show',f'{base}:{ledger}'],text=True))
-              old = previous['phases']
-              require([p['id'] for p in old] == [p['id'] for p in phases], 'Phase identifiers changed')
-              old_first = next((i for i,p in enumerate(old) if p['status'] != 'PASS'),len(old))
-              require(first <= old_first + 1, 'More than one phase accepted at once')
-              for i,p in enumerate(phases):
-                  require(p['version'] == old[i]['version'], 'Phase version changed')
-                  if i < old_first and i < first:
-                      require(p == old[i], 'Previously accepted evidence changed')
-                  if i > old_first:
-                      require(p == old[i], 'Later phase changed in same transition')
-              if first == old_first + 1:
-                  require(old[old_first]['status'] == 'AWAITING_OWNER', 'PASS requires prior AWAITING_OWNER state')
-          if first == 0:
-              changed = subprocess.check_output(['git','diff','--name-only',data['baseline_sha'],'HEAD'],text=True).splitlines()
-              # Owner-authorized remediation: allow only reviewed, additive localization files.
-              authorization = root / 'docs/hamam/evidence/P00/owner-defect-correction-authorization.md'
-              permitted = ["app/src/main/res/values-ar/strings-hamam-p00-talkback.xml","app/src/main/res/values-de/strings-hamam-p00-talkback.xml","app/src/main/res/values-es/strings-hamam-p00-talkback.xml","app/src/main/res/values-fr/strings-hamam-p00-talkback.xml","app/src/main/res/values-it/strings-hamam-p00-talkback.xml","app/src/main/res/values-ja/strings-hamam-p00-talkback.xml","app/src/main/res/values-ko/strings-hamam-p00-talkback.xml","app/src/main/res/values-nl/strings-hamam-p00-talkback.xml","app/src/main/res/values-pt/strings-hamam-p00-talkback.xml","app/src/main/res/values-ru/strings-hamam-p00-talkback.xml","app/src/main/res/values-tr/strings-hamam-p00-talkback.xml"]
-              expected_keys = set(["spoken_clipboard_suggestion","spoken_description_mode_dpad","spoken_description_mode_numpad","spoken_description_mode_number","spoken_description_mode_clipboard","spoken_description_emoji_category_eight_smiley"])
-              import xml.etree.ElementTree as ET
-              if any(p in permitted for p in changed):
-                  require(authorization.is_file(), 'Missing owner defect-correction authorization')
-              for p in changed:
-                  if p in permitted:
-                      require(subprocess.run(['git','cat-file','-e',data['baseline_sha']+':'+p],capture_output=True).returncode != 0, 'Translation addition would replace baseline file')
-                      resource = root / p
-                      require(resource.is_file(), 'Missing approved translation addition')
-                      element = ET.parse(resource).getroot()
-                      require(element.tag == 'resources' and not element.attrib and len(element) == len(expected_keys), 'Invalid approved translation resource')
-                      require(all(e.tag == 'string' and set(e.attrib) == {'name'} and len(e) == 0 and e.text and e.text.strip() for e in element), 'Unexpected translation content structure')
-                      require({e.attrib['name'] for e in element} == expected_keys, 'Unexpected translated resource keys')
-                  else:
-                      require(p == 'AGENTS.md' or p.startswith('docs/hamam/') or p.startswith('.github/workflows/'), 'Unapproved P00 application source change: '+p)
-          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
-              print('active_phase='+data['active_phase'],file=out)
-          print('Ledger structure and sequence validated. Human approval and physical evidence require separate verification.')
-          PY
-
+        run: python3 docs/hamam/ci/validate_phase_governance.py
   baseline-build:
     needs: phase-governance
-    if: needs.phase-governance.outputs.active_phase == 'P00'
+    # Only the exact, unchanged-status schema-1 -> schema-2 governance migration may skip Android work.
+    # The validator requires the pinned base and an exact governance-file allowlist. This is NOT an APK/test acceptance run.
+    if: needs.phase-governance.outputs.active_phase == 'P00' && needs.phase-governance.outputs.governance_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
