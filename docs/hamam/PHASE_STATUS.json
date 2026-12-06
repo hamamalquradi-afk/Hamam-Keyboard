@@ -1,10 +1,34 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "plan_version": "1.0",
   "baseline_sha": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
   "active_phase": "P00",
   "foundation": "FORK_PINNED_AND_REFERENCE_BRANCHES_VERIFIED",
-  "notes": "P00 BLOCKED. Build 7 completed failure: Java 21 Gradle test runtime verified; dependency resolution HTTP 429 for nativeruntime-dist-compat 1.0.18; zero XML test cases, all 181 missing. Both lint variants 68 errors, 99 warnings, 1 hint. Inventory extraction succeeded but deliberately failed on errors. Owner defect-correction authorization integrated. Build 8 enables official dependency caches and bounded prefetch retry (60/120s, max 3 attempts; no test failure retry), separates Lint extraction and quality gate, adds 66 translated TalkBack resources in 11 original languages with exact additive-path/key governance; other 1530 reported locale/key pairs remain under review. No change to original application code, dependencies, JDK 17 build, SDK/NDK, design or tests. Actual build 8 outcomes and all acceptance gates pending; P01–P13 PENDING.",
+  "notes": "P00 remains BLOCKED. Build #8 (run 47573072473, commit 23f104839c47bb66ebe69f548f8867992d8989cf) completed with failure: application compilation succeeded (109/109 Gradle tasks), but :app:p00ResolveReleaseTestDependencies failed with ArtifactSelectionException while resolving :app:releaseUnitTestCompileClasspath because Gradle could not select among the app's releaseApiElements artifact variants. This Build #8 failure was not HTTP 429; the prior Build #7 log separately records HTTP 429 for org.robolectric:nativeruntime-dist-compat:1.0.18. Build #8 XML audit: 0 XML files, 181 declared methods, 0 reported cases, 181 missing methods; tests did not execute. Both release and nouserlib Lint gates failed with 68 errors, 99 warnings and 1 hint each. Diagnostic APK was signed, aligned and hash-verified but remains UNACCEPTED. Delegated engineering/technical acceptance authority is recorded separately; it does not accept any candidate or phase. P01-P13 remain PENDING.",
+  "delegated_authority": {
+    "authorization_reference": "Sentinel_b350c21d3a588191bc0f09b5f9a15ba0",
+    "authorized_agent": "ChatGPT DOT",
+    "authorized_on": "2026-12-06",
+    "record_path": "docs/hamam/evidence/P00/owner-delegated-engineering-authorization.md",
+    "scope": [
+      "engineering_decisions_within_approved_v1_scope",
+      "implementation_and_repository_changes_within_approved_scope",
+      "build_and_ci_management",
+      "automated_and_cloud_runtime_testing",
+      "evidence_backed_technical_phase_acceptance",
+      "sequential_phase_progression_after_all_gates_pass",
+      "verified_final_v1_release_with_existing_signing_controls"
+    ],
+    "limits": {
+      "product_scope_changes_require_separate_owner_approval": true,
+      "paid_services_and_external_financial_commitments_require_owner_approval": true,
+      "provider_and_license_constraints_remain_unchanged": true,
+      "signing_identity_and_private_key_safeguards_remain_unchanged": true,
+      "credentials_must_not_be_exposed_or_committed": true,
+      "upstream_ai_generated_prs_and_issues_are_prohibited": true,
+      "authorization_does_not_accept_any_candidate_or_phase": true
+    }
+  },
   "phases": [
     {
       "id": "P00",
@@ -14,7 +38,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P01",
@@ -24,7 +48,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P02",
@@ -34,7 +58,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P03",
@@ -44,7 +68,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P04",
@@ -54,7 +78,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P05",
@@ -64,7 +88,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P06",
@@ -74,7 +98,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P07",
@@ -84,7 +108,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P08",
@@ -94,7 +118,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P09",
@@ -104,7 +128,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P10",
@@ -114,7 +138,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P11",
@@ -124,7 +148,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P12",
@@ -134,7 +158,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     },
     {
       "id": "P13",
@@ -144,7 +168,7 @@
       "successful_run_url": null,
       "apk_sha256": null,
       "evidence_path": null,
-      "owner_approval": null
+      "delegated_acceptance": null
     }
   ],
   "deferred": [
