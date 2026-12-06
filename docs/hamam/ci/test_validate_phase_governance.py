@@ -75,6 +75,12 @@ class EventBaseResolutionTests(unittest.TestCase):
     def test_new_branch_creation_rejects_malformed_created_flag(self):
         with self.assertRaisesRegex(ValueError, "Malformed GitHub event.created"):
             self.resolve("0"*40, "push", created="yes")
+    def test_new_branch_creation_rejects_missing_created_flag(self):
+        with self.assertRaisesRegex(ValueError, "Missing or malformed event base SHA"):
+            self.resolve("0"*40, "push")
+    def test_missing_event_name_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Missing or unsupported GitHub event"):
+            self.resolve(v.MIGRATION_BASE, "")
     def test_new_branch_creation_requires_pinned_base_ancestry(self):
         self.repo.ancestor = lambda sha, head="HEAD": False
         with self.assertRaisesRegex(ValueError, "Pinned migration base is not an ancestor"):
