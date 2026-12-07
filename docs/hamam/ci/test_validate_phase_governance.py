@@ -324,5 +324,38 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected immutable P00 text baseline"):
             v.validate_p00(self.fixture((v.BASELINE, path, "")))
 
+class P00ReviewedLayoutReferenceTests(unittest.TestCase):
+    def fixture(self, altered=None, authorization=True):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = set(v.P00_REVIEWED_LAYOUT_REFERENCES)
+        if authorization:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+
+        def tree(cmd, revision, separator, path):
+            assert (cmd, separator) == ("ls-tree", "--")
+            old, reviewed = v.P00_REVIEWED_LAYOUT_REFERENCES[path]
+            if altered and (revision, path) == altered:
+                return ""
+            return f"100644 blob {old if revision == v.BASELINE else reviewed}\t{path}"
+
+        repo.git = tree
+        return repo
+
+    def test_allow_only_two_exact_guides(self):
+        self.assertEqual(set(v.P00_REVIEWED_LAYOUT_REFERENCES), {"README.md", "layouts.md"})
+        v.validate_p00(self.fixture())
+
+    def test_reject_changes_to_either_entry_in_baseline_or_candidate(self):
+        for path in v.P00_REVIEWED_LAYOUT_REFERENCES:
+            for rev, msg in ((v.BASELINE, "Unexpected immutable P00 layout reference baseline"),
+                             ("HEAD", "Unapproved P00 layout reference change")):
+                with self.subTest(rev=rev, path=path), self.assertRaisesRegex(ValueError, msg):
+                    v.validate_p00(self.fixture((rev, path)))
+
+    def test_original_defect_authority_required(self):
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(authorization=False))
+
+
 if __name__ == "__main__":
     unittest.main()

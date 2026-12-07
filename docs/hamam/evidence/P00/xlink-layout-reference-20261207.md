@@ -1,0 +1,7 @@
+# P00: correct the retired layout-editor documentation link
+
+Plan V1.0, HK-P00-T001-XLINK-DOCS, R01/R12. Draft #2 parent `63a0c8530325ba7ccbc4534bfad41e1eb3b70859`. Canonical [Actions 47848202469](https://github.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/47848202469) ran all 182 methods; 180 passed, no skips/missing, and the two remaining failures (`readmeLinks` and `layoutsLinks`) both identified the same upstream community demo URL returning 404. The corrected dictionary test passed in this run. Lint remained 68 errors, 99 warnings and one hint per tested variant.
+
+The two documentation entries no longer direct readers to the retired host. They preserve community attribution and link to the creator's original announcement in the upstream GitHub discussion (direct HTTPS HEAD returned 200 on 2026-12-07); readers still have the existing JSON format guide and editors. This changes no application, feature, dependency, service, test assertion, workflow, signing, or phase status. The validator accepts only these two exact documentation blobs under the recorded defect-correction scope; all 58 local governance fixtures passed, including negative checks rejecting altered baseline/candidate entries and missing authorization.
+
+The full unfiltered Release suite and Lint remain mandatory; this documentation correction alone is not acceptance. P00 stays BLOCKED and later phases remain PENDING.
