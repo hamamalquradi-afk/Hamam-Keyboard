@@ -394,5 +394,43 @@ class P00TalkbackBatchTests(unittest.TestCase):
             v.validate_p00(self.fixture("app/src/main/res/values-af/strings-hamam-p00-talkback.xml"))
 
 
+class P00TalkbackExtraTests(unittest.TestCase):
+    def fixture(self, language, *, bad_argument=False, bad_blob=False, authorization=True):
+        path, = [p for p, pair in v.P00_TALKBACK_EXTRA.items() if pair[0] == language]
+        _, digest = v.P00_TALKBACK_EXTRA[path]
+        keys = v.KEYS | v.P00_TALKBACK_BE_ADDITIONAL_KEYS if language == "be" else v.KEYS
+        strings = []
+        for k in sorted(keys):
+            value = "Synthetic fixture"
+            if k == "spoken_description_upper_case":
+                value += '<xliff:g id="LOWER_LETTER">' + ("%d" if bad_argument else "%s") + "</xliff:g>"
+            strings.append(f'<string name="{k}">{value}</string>')
+        repo = FixtureRepo()
+        repo.files[path] = '<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">' + "".join(strings) + "</resources>"
+        if authorization:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        repo.diffs[v.BASELINE] = {path}
+        may_exist = repo.exists_at
+        repo.exists_at = lambda name, ref: False if (name, ref) == (path, v.BASELINE) else may_exist(name, ref)
+        blob = repo.blob
+        repo.blob = lambda name, ref="HEAD": (("1" * 40 if bad_blob else digest)
+                                                  if name == path else blob(name, ref))
+        return repo
+
+    def test_exact_three_reviewed_resources_pass(self):
+        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms"})
+        for l in ("be", "ur", "ms"):
+            with self.subTest(language=l):
+                v.validate_p00(self.fixture(l))
+
+    def test_belarusian_argument_and_authorization_cannot_change(self):
+        with self.assertRaisesRegex(ValueError, "Belarusian TalkBack argument changed"):
+            v.validate_p00(self.fixture("be", bad_argument=True))
+        with self.assertRaisesRegex(ValueError, "Unapproved extra P00 TalkBack translation blob"):
+            v.validate_p00(self.fixture("ur", bad_blob=True))
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture("ms", authorization=False))
+
+
 if __name__ == "__main__":
     unittest.main()

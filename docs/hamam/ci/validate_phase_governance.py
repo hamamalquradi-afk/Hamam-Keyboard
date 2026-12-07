@@ -111,6 +111,18 @@ KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
         "spoken_description_mode_numpad", "spoken_description_mode_number",
         "spoken_description_mode_clipboard", "spoken_description_emoji_category_eight_smiley"}
 
+# Exact P00 resources for three existing locales; only Belarusian needs one XLIFF argument.
+P00_TALKBACK_EXTRA = {
+    f"app/src/main/res/values-{language}/strings-hamam-p00-talkback-extra.xml": (language, sha)
+    for language, sha in {"be": "6659c495551f9f8d21d8e14f5898c32dbc99241a", "ur": "be9356097a139bf576ce376225ab68d69cd12898", "ms": "5e6d7c166c60f62eb2b76bcd42fc98deea6ce01f"}.items()
+}
+P00_TALKBACK_BE_ADDITIONAL_KEYS = {
+    "spoken_close_more_suggestions", "spoken_close_popup_keys_keyboard",
+    "spoken_description_unknown", "spoken_description_upper_case",
+    "spoken_letter_0049", "spoken_letter_0130", "spoken_open_more_suggestions",
+    "spoken_open_popup_keys_keyboard",
+}
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -278,6 +290,26 @@ def validate_p00(repo):
             require(root.tag == "resources" and not root.attrib and len(root) == len(KEYS), "Invalid approved translation resource")
             require(all(e.tag == "string" and set(e.attrib) == {"name"} and len(e) == 0 and e.text and e.text.strip() for e in root), "Unexpected translation structure")
             require({e.attrib["name"] for e in root} == KEYS, "Unexpected translated resource keys")
+        elif path in P00_TALKBACK_EXTRA:
+            require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
+                    "Missing or changed P00 defect authorization")
+            language, reviewed = P00_TALKBACK_EXTRA[path]
+            require(repo.blob(path) == reviewed, "Unapproved extra P00 TalkBack translation blob")
+            require(not repo.exists_at(path, BASELINE), "Translation addition would replace baseline file")
+            root = ET.fromstring(repo.read(path))
+            expected = KEYS | P00_TALKBACK_BE_ADDITIONAL_KEYS if language == "be" else KEYS
+            require(root.tag == "resources" and not root.attrib and len(root) == len(expected),
+                    "Invalid extra P00 translation resource")
+            require(all(e.tag == "string" and set(e.attrib) == {"name"} and e.text and e.text.strip() for e in root),
+                    "Unexpected extra P00 translation structure")
+            require({e.attrib["name"] for e in root} == expected, "Unexpected extra P00 translation keys")
+            for e in root:
+                if e.attrib["name"] == "spoken_description_upper_case":
+                    require(len(e) == 1 and e[0].tag == "{urn:oasis:names:tc:xliff:document:1.2}g" and
+                            e[0].get("id") == "LOWER_LETTER" and e[0].text == "%s" and
+                            "".join(e.itertext()).count("%s") == 1, "Belarusian TalkBack argument changed")
+                else:
+                    require(len(e) == 0 and "%" not in e.text, "Unexpected extra P00 translation argument")
         elif path == P00_API21_SUBTYPE_PATH:
             require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
                     "Missing or changed P00 defect authorization")
