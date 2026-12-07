@@ -238,6 +238,30 @@ jobs:
             echo "Rate limit/service error; waiting $delay seconds before bounded retry."
             sleep "$delay"
           done
+      - name: Verify and stage the pinned Robolectric SDK before test-worker startup
+        id: runtimedep
+        run: |
+          set -euo pipefail
+          version=16-robolectric-13921718-i7
+          file="android-all-instrumented-$version.jar"
+          rel="org/robolectric/android-all-instrumented/$version/$file"
+          target="$HOME/.m2/repository/$rel"
+          # Maven Central SHA-512 for this exact published Robolectric SDK artifact.
+          digest=0576318b89abb0a1c9a760a61bb68ccd2d509b33164b8265d6b1fb587a4b7629e1e805b6c7f8fbefab94fc03c8db8100b1d4856a32728803c242d2677aa7ec76
+          verify_sdk() { printf '%s  %s\n' "$digest" "$1" | sha512sum --check --status; }
+          mkdir -p "$(dirname "$target")"
+          if [ ! -f "$target" ] || ! verify_sdk "$target"; then
+            tmp="$(mktemp "${target}.download.XXXXXX")"
+            trap 'rm -f -- "$tmp"' EXIT
+            # One bounded download with HTTPS and Retry-After support, before any test starts.
+            curl --fail --silent --show-error --proto '=https' --connect-timeout 15 \
+              --max-time 120 --retry 2 --retry-max-time 120 \
+              --output "$tmp" "https://repo.maven.apache.org/maven2/$rel"
+            verify_sdk "$tmp" || { echo '::error::Robolectric SDK SHA-512 mismatch'; exit 1; }
+            mv -f -- "$tmp" "$target"
+          fi
+          verify_sdk "$target"
+          printf 'Verified Maven Central SDK: %s SHA-512=%s\n' "$rel" "$digest" | tee evidence-p00/robolectric-sdk-verified.txt
       - name: Run all original tests on unfiltered release variant (JDK 21 runtime)
         id: unit
         env:
@@ -249,6 +273,8 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version 2>&1 | tee evidence-p00/test-java.txt
           java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
+          # Pass the explicitly verified cache path to Gradle's forked test worker.
+          export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Dmaven.repo.local=$HOME/.m2/repository"
           ./gradlew --no-daemon --version | tee evidence-p00/test-gradle-runtime.txt
           # The original suite is executed once. Retry only a transient repository failure
           # that occurs before the Gradle test worker starts; never rerun executed tests.
@@ -447,6 +473,7 @@ jobs:
           DISCOVERY: ${{ steps.discover.outcome }}
           COMPILE: ${{ steps.compile.outcome }}
           TEST_COMPILE: ${{ steps.testcompile.outcome }}
+          RUNTIME_DEP: ${{ steps.runtimedep.outcome }}
           UNIT: ${{ steps.unit.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
           LINT: ${{ steps.lint.outcome }}
@@ -455,7 +482,7 @@ jobs:
           SIGN: ${{ steps.sign.outcome }}
         run: |
           set -euo pipefail
-          for status in "$DISCOVERY" "$COMPILE" "$TEST_COMPILE" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
+          for status in "$DISCOVERY" "$COMPILE" "$TEST_COMPILE" "$RUNTIME_DEP" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
             test "$status" = success
           done
           echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."
