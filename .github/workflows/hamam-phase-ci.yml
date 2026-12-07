@@ -138,7 +138,7 @@ jobs:
           import pathlib, re, json
           out = pathlib.Path('evidence-p00')
           tasks = (out / 'gradle-tasks-all-variants.txt').read_text()
-          required = ['assembleRelease', 'assembleNouserlib', 'testReleaseUnitTest', 'lintRelease', 'lintNouserlib']
+          required = ['assembleRelease', 'assembleNouserlib', 'compileReleaseUnitTestKotlin', 'testReleaseUnitTest', 'lintRelease', 'lintNouserlib']
           for task in required:
               if not re.search(r'^' + re.escape(task) + r'(?:\s|$)', tasks, re.M):
                   raise SystemExit('Required task not discovered: ' + task)
@@ -182,8 +182,8 @@ jobs:
       - name: Compile complete upstream release variants
         id: compile
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleRelease :app:assembleNouserlib
-      - name: Resolve pinned test dependencies with bounded network recovery
-        id: prefetch
+      - name: Compile original Release unit tests with AGP-selected classpath (JDK 21)
+        id: testcompile
         env:
           P00_TEST_JAVA_HOME: ${{ steps.testjdk.outputs.path }}
         run: |
@@ -191,20 +191,26 @@ jobs:
           test -x "$P00_TEST_JAVA_HOME/bin/java"
           export JAVA_HOME="$P00_TEST_JAVA_HOME"
           export PATH="$JAVA_HOME/bin:$PATH"
+          java -version 2>&1 | tee evidence-p00/test-compile-java.txt
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
+          ./gradlew --no-daemon --version | tee evidence-p00/test-compile-gradle-runtime.txt
+          # Let AGP's real Release test compilation task select its own compile artifacts.
+          # Do not resolve releaseUnitTestCompileClasspath directly from an init script.
           for attempt in 1 2 3; do
-            log="evidence-p00/dependency-resolution-$attempt.txt"
-            if ./gradlew --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace -I docs/hamam/ci/p00-resolve-test-dependencies.gradle -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:p00ResolveReleaseTestDependencies 2>&1 | tee "$log"; then
-              echo "Pinned test dependency resolution succeeded on attempt $attempt"
+            log="evidence-p00/test-compile-$attempt.txt"
+            if ./gradlew --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:compileReleaseUnitTestKotlin 2>&1 | tee "$log"; then
+              cp "$log" evidence-p00/test-compile.txt
+              echo "Release unit-test Kotlin compilation succeeded on attempt $attempt"
               exit 0
             else
               rc=$?
             fi
             if ! grep -Eiq 'HTTP (429|502|503|504)|status code (429|502|503|504)|Too Many Requests' "$log"; then
-              echo "::error::Non-transient dependency resolution failure; not retrying."
+              echo "::error::Non-transient Release test compilation failure; not retrying."
               exit "$rc"
             fi
             if [ "$attempt" -eq 3 ]; then
-              echo "::error::Dependency service unavailable after bounded attempts."
+              echo "::error::Dependency service unavailable after bounded Release test compilation attempts."
               exit "$rc"
             fi
             delay=$((60 * 2 ** (attempt - 1)))
@@ -223,8 +229,33 @@ jobs:
           java -version 2>&1 | tee evidence-p00/test-java.txt
           java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
           ./gradlew --no-daemon --version | tee evidence-p00/test-gradle-runtime.txt
-          # No build-cache reuse of test outputs; fresh checkout and no prior test task in this job.
-          ./gradlew --no-daemon --stacktrace --info --console=plain --no-build-cache -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest
+          # The original suite is executed once. Retry only a transient repository failure
+          # that occurs before the Gradle test worker starts; never rerun executed tests.
+          for attempt in 1 2 3; do
+            log="evidence-p00/unit-test-$attempt.txt"
+            if ./gradlew --no-daemon --stacktrace --info --console=plain --no-build-cache -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest 2>&1 | tee "$log"; then
+              cp "$log" evidence-p00/unit-test.txt
+              echo "Original Release unit suite completed on attempt $attempt"
+              exit 0
+            else
+              rc=$?
+            fi
+            if ! grep -Eiq 'HTTP (429|502|503|504)|status code (429|502|503|504)|Too Many Requests' "$log"; then
+              echo "::error::Non-transient Release unit-test failure; not retrying."
+              exit "$rc"
+            fi
+            if grep -Eiq 'Gradle Test Executor|Starting process.*Test Executor|Test run finished' "$log"; then
+              echo "::error::Transient HTTP failure occurred after the test worker started; refusing to rerun the original suite."
+              exit "$rc"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Dependency service unavailable after bounded Release unit-test attempts."
+              exit "$rc"
+            fi
+            delay=$((60 * 2 ** (attempt - 1)))
+            echo "Rate limit/service error before test execution; waiting $delay seconds before bounded retry."
+            sleep "$delay"
+          done
       - name: Audit actual unit-test XML and fail on missing or skipped tests
         id: audit
         if: ${{ !cancelled() && steps.discover.outcome == 'success' && steps.compile.outcome == 'success' }}
@@ -394,7 +425,7 @@ jobs:
         env:
           DISCOVERY: ${{ steps.discover.outcome }}
           COMPILE: ${{ steps.compile.outcome }}
-          PREFETCH: ${{ steps.prefetch.outcome }}
+          TEST_COMPILE: ${{ steps.testcompile.outcome }}
           UNIT: ${{ steps.unit.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
           LINT: ${{ steps.lint.outcome }}
@@ -403,7 +434,7 @@ jobs:
           SIGN: ${{ steps.sign.outcome }}
         run: |
           set -euo pipefail
-          for status in "$DISCOVERY" "$COMPILE" "$PREFETCH" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
+          for status in "$DISCOVERY" "$COMPILE" "$TEST_COMPILE" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
             test "$status" = success
           done
           echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."
