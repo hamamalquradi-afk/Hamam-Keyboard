@@ -1,5 +1,5 @@
 name: Test build
-# builds only for a single abi and does not produce an APK
+# Lightweight inherited RunTests diagnostic, not the P00 acceptance workflow.
 
 on:
 # disabled on push: when I push to non-main, I do a PR anyway
@@ -13,31 +13,149 @@ on:
       - 'app/src/main/java**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK
+        with:
+          persist-credentials: false
+      - name: Set up the JDK 21 test worker
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - uses: gradle/actions/setup-gradle@v3
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build with Gradle
-        run: ./gradlew testRunTestsUnitTest
-
-      - name: Archive reports for failed job
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: p00-robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Install upstream SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          fi
+          test -x "$sdkmanager_bin"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          mkdir -p legacy-evidence
+          "$sdkmanager_bin" --version | tee legacy-evidence/sdkmanager-version.txt
+          # Read the real package catalog from Google; include all channels for diagnosis.
+          for channel in 0 1 2 3; do
+            "$sdkmanager_bin" --sdk_root="$sdk_root" --list --channel="$channel" > "legacy-evidence/sdk-catalog-channel-$channel.txt"
+            grep -E 'platforms;android-37(\.0)?[[:space:]]*\|' "legacy-evidence/sdk-catalog-channel-$channel.txt" || true
+          done
+          # Prefer the stable catalog and exact API 37.0; do not substitute 37.1, 37.2 or 36.
+          platform=""
+          selected_channel=""
+          for channel in 0 1 2 3; do
+            for candidate in 'platforms;android-37.0' 'platforms;android-37'; do
+              if awk -F '|' -v p="$candidate" '{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); if ($1 == p) found=1} END{exit !found}' "legacy-evidence/sdk-catalog-channel-$channel.txt"; then
+                platform="$candidate"
+                selected_channel="$channel"
+                break 2
+              fi
+            done
+          done
+          if [ -z "$platform" ]; then
+            echo "::error::Exact API 37/37.0 package absent in all official SDK manager channels; stop for owner review."
+            exit 1
+          fi
+          printf 'package=%s\nchannel=%s\n' "$platform" "$selected_channel" | tee legacy-evidence/sdk-selection.txt
+          set +o pipefail
+          yes | "$sdkmanager_bin" --sdk_root="$sdk_root" --channel="$selected_channel" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --channel="$selected_channel" "$platform"
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --channel=0 'ndk;28.0.13004108'
+          platform_dir="$sdk_root/platforms/${platform#platforms;}"
+          test -f "$platform_dir/android.jar"
+          cp "$platform_dir/source.properties" legacy-evidence/platform-source.properties
+          cat legacy-evidence/platform-source.properties
+          python3 - legacy-evidence/platform-source.properties "$selected_channel" <<'PY' | tee legacy-evidence/sdk-validation.txt
+          import pathlib, sys
+          props = {}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if '=' in line and not line.lstrip().startswith('#'):
+                  k, v = line.split('=', 1)
+                  props[k.strip()] = v.strip()
+          checks = {
+              'exact API 37.0': props.get('AndroidVersion.ApiLevel') in ('37', '37.0'),
+              'stable channel': sys.argv[2] == '0',
+              'base SDK': props.get('AndroidVersion.IsBaseSdk') == 'true',
+              'final Android codename': props.get('AndroidVersion.CodeName') in ('', 'REL'),
+              'final platform codename': props.get('Platform.CodeName') in ('', 'REL'),
+              'preview SDK zero': props.get('AndroidVersion.PreviewSdkInt') == '0',
+              'no beta version': props.get('AndroidVersion.BetaVersion') == '',
+          }
+          for key, ok in checks.items():
+              print(f'{key}: {"PASS" if ok else "FAIL"}')
+          if not all(checks.values()):
+              sys.exit('SDK identity validation failed; no compilation authorized')
+          PY
+          chmod +x gradlew
+          git rev-parse HEAD | tee legacy-evidence/source-sha.txt
+          java -version 2>&1 | tee legacy-evidence/java.txt
+          ./gradlew --version | tee legacy-evidence/gradle.txt
+          "$sdkmanager_bin" --sdk_root="$sdk_root" --list_installed > legacy-evidence/sdk.txt
+      - name: Verify and stage the pinned Robolectric SDK before test-worker startup
+        run: |
+          set -euo pipefail
+          version=16-robolectric-13921718-i7
+          file="android-all-instrumented-$version.jar"
+          rel="org/robolectric/android-all-instrumented/$version/$file"
+          target="$HOME/.m2/repository/$rel"
+          # Maven Central SHA-512 for this exact published Robolectric SDK artifact.
+          digest=0576318b89abb0a1c9a760a61bb68ccd2d509b33164b8265d6b1fb587a4b7629e1e805b6c7f8fbefab94fc03c8db8100b1d4856a32728803c242d2677aa7ec76
+          verify_sdk() { printf '%s  %s\n' "$digest" "$1" | sha512sum --check --status; }
+          mkdir -p "$(dirname "$target")"
+          if [ ! -f "$target" ] || ! verify_sdk "$target"; then
+            tmp="$(mktemp "${target}.download.XXXXXX")"
+            trap 'rm -f -- "$tmp"' EXIT
+            # One bounded download with HTTPS and Retry-After support, before any test starts.
+            curl --fail --silent --show-error --proto '=https' --connect-timeout 15 \
+              --max-time 120 --retry 2 --retry-max-time 120 \
+              --output "$tmp" "https://repo.maven.apache.org/maven2/$rel"
+            verify_sdk "$tmp" || { echo '::error::Robolectric SDK SHA-512 mismatch'; exit 1; }
+            mv -f -- "$tmp" "$target"
+          fi
+          verify_sdk "$target"
+          printf 'Verified Maven Central SDK: %s SHA-512=%s\n' "$rel" "$digest" | tee legacy-evidence/robolectric-sdk-verified.txt
+      - name: Execute the inherited RunTests unit test task
+        id: legacy
+        run: |
+          set -euo pipefail
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java.specification.version = 21$'
+          export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Dmaven.repo.local=$HOME/.m2/repository"
+          # AGP does not expose this variant's unit task with the default tested-build-only selection.
+          ./gradlew --no-daemon --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testRunTestsUnitTest 2>&1 | tee legacy-evidence/run-tests.log
+      - name: Audit actual JUnit records from the diagnostic variant
+        if: ${{ !cancelled() && (steps.legacy.outcome == 'success' || steps.legacy.outcome == 'failure') }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON' | tee legacy-evidence/test-counts.txt
+          import pathlib, xml.etree.ElementTree as ET
+          files = sorted(pathlib.Path("app/build/test-results/testRunTestsUnitTest").glob("TEST-*.xml"))
+          assert files, "No RunTests XML reports were produced"
+          roots = [ET.parse(f).getroot() for f in files]
+          counts = {k: sum(int(r.attrib.get(k, 0)) for r in roots) for k in ("tests", "failures", "errors", "skipped")}
+          print(counts)
+          assert counts["tests"] >= 182, "Expected all existing diagnostic test methods"
+          assert not any(counts[k] for k in ("failures", "errors", "skipped")), "Diagnostic suite reported a failure, error or skip"
+          PYTHON
+      - name: Archive diagnostic reports
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: reports
-          path: '*/build/reports'
-        if: ${{ failure() }}
+          path: |
+            legacy-evidence/*
+            app/build/test-results/testRunTestsUnitTest/TEST-*.xml
+            app/build/reports/tests/testRunTestsUnitTest/
