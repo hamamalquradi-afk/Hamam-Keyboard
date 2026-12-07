@@ -54,11 +54,6 @@ jobs:
         with:
           cache-disabled: false
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Cache Robolectric runtime SDK downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: p00-robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Install upstream SDK and NDK
         run: |
           set -euo pipefail
@@ -238,6 +233,12 @@ jobs:
             echo "Rate limit/service error; waiting $delay seconds before bounded retry."
             sleep "$delay"
           done
+      - name: Restore only the pinned public Robolectric SDK JAR
+        id: p00_sdk_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar
+          key: p00-robolectric-sdk-verified-v1-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Verify and stage the pinned Robolectric SDK before test-worker startup
         id: runtimedep
         run: |
@@ -262,6 +263,12 @@ jobs:
           fi
           verify_sdk "$target"
           printf 'Verified Maven Central SDK: %s SHA-512=%s\n' "$rel" "$digest" | tee evidence-p00/robolectric-sdk-verified.txt
+      - name: Cache the verified public SDK before running tests
+        if: ${{ success() && steps.p00_sdk_cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar
+          key: ${{ steps.p00_sdk_cache.outputs.cache-primary-key }}
       - name: Run all original tests on unfiltered release variant (JDK 21 runtime)
         id: unit
         env:
