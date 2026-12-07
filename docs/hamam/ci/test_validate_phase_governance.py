@@ -229,5 +229,60 @@ class GovernanceTests(unittest.TestCase):
         self.sync_decision()
         self.assertEqual(self.check(), ("P01", False))
 
+
+class P00ReviewedSubtypeTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = FixtureRepo()
+        self.repo.diffs[v.BASELINE] = {v.P00_API21_SUBTYPE_PATH}
+        self.repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        self.base_entry = f"100644 blob {v.P00_API21_SUBTYPE_BASELINE}\t{v.P00_API21_SUBTYPE_PATH}"
+        self.head_entry = f"100644 blob {v.P00_API21_SUBTYPE_REVIEWED}\t{v.P00_API21_SUBTYPE_PATH}"
+        self.repo.git = self.ls_tree
+
+    def ls_tree(self, *args):
+        if args == ("ls-tree", v.BASELINE, "--", v.P00_API21_SUBTYPE_PATH):
+            return self.base_entry
+        if args == ("ls-tree", "HEAD", "--", v.P00_API21_SUBTYPE_PATH):
+            return self.head_entry
+        raise AssertionError("Unexpected fixture git command: " + repr(args))
+
+    def test_reviewed_regular_file_and_unchanged_authorization(self):
+        v.validate_p00(self.repo)
+
+    def test_different_subtype_content_is_rejected(self):
+        self.head_entry = self.head_entry.replace(v.P00_API21_SUBTYPE_REVIEWED, "3" * 40)
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_deleted_subtype_file_is_rejected(self):
+        self.head_entry = ""
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_subtype_mode_change_is_rejected(self):
+        self.head_entry = self.head_entry.replace("100644", "100755")
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_changed_authorization_is_rejected(self):
+        self.repo.files[v.P00_DEFECT_AUTH] = "3" * 40
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.repo)
+
+    def test_missing_authorization_is_rejected(self):
+        del self.repo.files[v.P00_DEFECT_AUTH]
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.repo)
+
+    def test_unrelated_change_alongside_fix_is_rejected(self):
+        self.repo.diffs[v.BASELINE].add("app/src/main/AndroidManifest.xml")
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 application source change"):
+            v.validate_p00(self.repo)
+
+    def test_changed_baseline_entry_is_rejected(self):
+        self.base_entry = ""
+        with self.assertRaisesRegex(ValueError, "Unexpected immutable subtype baseline"):
+            v.validate_p00(self.repo)
+
 if __name__ == "__main__":
     unittest.main()

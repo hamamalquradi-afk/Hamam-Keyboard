@@ -56,6 +56,12 @@ GOV_PATHS = {
 }
 TRANSLATIONS = {f"app/src/main/res/values-{lang}/strings-hamam-p00-talkback.xml"
                 for lang in "ar de es fr it ja ko nl pt ru tr".split()}
+# P00-HK-API21: only the reviewed subtype-loader startup fix, not a source path wildcard.
+P00_DEFECT_AUTH = "docs/hamam/evidence/P00/owner-defect-correction-authorization.md"
+P00_DEFECT_AUTH_BLOB = "eb951819a75d71242597756b5eeea86bd2dad6d4"
+P00_API21_SUBTYPE_PATH = "app/src/main/java/helium314/keyboard/latin/utils/SubtypeUtils.kt"
+P00_API21_SUBTYPE_BASELINE = "fb8481a94a19071801b6c7d35f25ac4c94125a49"
+P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
 KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
         "spoken_description_mode_numpad", "spoken_description_mode_number",
         "spoken_description_mode_clipboard", "spoken_description_emoji_category_eight_smiley"}
@@ -222,6 +228,15 @@ def validate_p00(repo):
             require(root.tag == "resources" and not root.attrib and len(root) == len(KEYS), "Invalid approved translation resource")
             require(all(e.tag == "string" and set(e.attrib) == {"name"} and len(e) == 0 and e.text and e.text.strip() for e in root), "Unexpected translation structure")
             require({e.attrib["name"] for e in root} == KEYS, "Unexpected translated resource keys")
+        elif path == P00_API21_SUBTYPE_PATH:
+            require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
+                    "Missing or changed P00 defect authorization")
+            baseline_entry = f"100644 blob {P00_API21_SUBTYPE_BASELINE}\t{path}"
+            reviewed_entry = f"100644 blob {P00_API21_SUBTYPE_REVIEWED}\t{path}"
+            require(repo.git("ls-tree", BASELINE, "--", path) == baseline_entry,
+                    "Unexpected immutable subtype baseline")
+            require(repo.git("ls-tree", "HEAD", "--", path) == reviewed_entry,
+                    "Unapproved P00 subtype change")
         else:
             require(path == "AGENTS.md" or path.startswith("docs/hamam/") or path.startswith(".github/workflows/"), "Unapproved P00 application source change: " + path)
 
