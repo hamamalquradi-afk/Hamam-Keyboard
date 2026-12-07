@@ -135,7 +135,7 @@ jobs:
           ./gradlew --no-daemon --console=plain :app:tasks --all | tee evidence-p00/gradle-tasks-default.txt
           ./gradlew --no-daemon --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:tasks --all | tee evidence-p00/gradle-tasks-all-variants.txt
           python3 - <<'PY'
-          import pathlib, re, json
+          import hashlib, pathlib, re, json
           out = pathlib.Path('evidence-p00')
           tasks = (out / 'gradle-tasks-all-variants.txt').read_text()
           required = ['assembleRelease', 'assembleNouserlib', 'compileReleaseUnitTestKotlin', 'testReleaseUnitTest', 'lintRelease', 'lintNouserlib']
@@ -152,7 +152,11 @@ jobs:
                   continue
               package = re.search(r'^package\s+([\w.]+)', text, re.M).group(1)
               cls = re.search(r'^\s*class\s+(\w+)', text, re.M).group(1)
-              tests[package + '.' + cls] = [name.strip('`') for name in methods]
+              key = package + '.' + cls
+              names = [name.strip('`') for name in methods]
+              if key in tests or len(set(names)) != len(names):
+                  raise SystemExit('Duplicate test identity in inventory: ' + key)
+              tests[key] = names
               for i, line in enumerate(text.splitlines(), 1):
                   if 'BuildConfig.BUILD_TYPE' in line and 'runTests' in line and 'return' in line:
                       early_returns.append({'source': str(source), 'line': i, 'condition': line.strip()})
@@ -162,8 +166,25 @@ jobs:
                        'selected_variant': 'release', 'selected_task': ':app:testReleaseUnitTest'}
           (out / 'test-inventory.json').write_text(json.dumps(inventory, indent=2, ensure_ascii=False) + '\n')
           print(json.dumps(inventory, indent=2, ensure_ascii=False))
-          if inventory['declared_test_methods'] != 181 or len(tests) != 14 or len(early_returns) != 3:
+          # UTF-8 compact JSON of sorted (fully-qualified class, method) pairs from
+          # immutable baseline 0c60dffb03a4e2e7a37cb82210f5299f93c03979. Pin identities,
+          # not just a count: replacing an original by any new method must fail.
+          def identity_digest(pairs):
+              return hashlib.sha256(json.dumps(sorted(pairs), ensure_ascii=False,
+                                               separators=(',', ':')).encode('utf-8')).hexdigest()
+          pinned_upstream = 'f2a11e30425dc8042d2eb80cb185af744b5185296c31e0d1179615595131b3d0'
+          reviewed_additions = {('helium314.keyboard.latin.InputLogicTest',
+                                 'hangulAtStartPreservesFollowingTextAndCombines')}
+          candidate = {(cls, name) for cls, names in tests.items() for name in names}
+          if not reviewed_additions.issubset(candidate):
+              raise SystemExit('Missing reviewed P00 regression: ' + repr(sorted(reviewed_additions - candidate)))
+          original = candidate - reviewed_additions
+          pinned_returns = '7fec451606465ff25da2cf651434bd7268693643552345748210080d0d0c4fc4'
+          conditions = [(entry['source'], entry['condition']) for entry in early_returns]
+          if (len(original) != 181 or len(tests) != 14 or identity_digest(original) != pinned_upstream
+                  or len(conditions) != 3 or identity_digest(conditions) != pinned_returns):
               raise SystemExit('Unexpected inventory drift from pinned upstream baseline; review before continuing')
+          print(f'Inventory verified: {len(original)} pinned upstream + {len(reviewed_additions)} reviewed P00 regression; all required in Release XML')
           PY
           ./gradlew --no-daemon --console=plain -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false :app:testReleaseUnitTest :app:lintRelease :app:lintNouserlib --dry-run | tee evidence-p00/gradle-test-lint-dry-run.txt
           # Ensure all three required APK tools exist before spending time building.
