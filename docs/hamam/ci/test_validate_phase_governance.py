@@ -432,5 +432,32 @@ class P00TalkbackExtraTests(unittest.TestCase):
             v.validate_p00(self.fixture("ms", authorization=False))
 
 
+class P00TalkbackFilTests(unittest.TestCase):
+    def test_positional_contract_matches_even_if_sentence_reorders_words(self):
+        xmlns = 'xmlns:x="urn:oasis:names:tc:xliff:document:1.2"'
+        a = '<x:g id="A">%1$s</x:g>'
+        b = '<x:g id="B">%2$s</x:g>'
+        def wrapped(value):
+            return f'<resources {xmlns}><string name="sample">{value}</string></resources>'
+        self.assertEqual(v.talkback_contract(wrapped(a + ' synthetic ' + b)),
+                         v.talkback_contract(wrapped(b + ' synthetic ' + a)))
+        self.assertNotEqual(v.talkback_contract(wrapped(a + b)),
+                            v.talkback_contract(wrapped(a + b.replace('%2$s', '%2$d'))))
+
+    def test_duplicate_key_and_unexpected_element_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate or empty"):
+            v.talkback_contract('<resources><string name="dup">one</string><string name="dup">two</string></resources>')
+        with self.assertRaisesRegex(ValueError, "Unexpected full P00 TalkBack markup"):
+            v.talkback_contract('<resources><string name="sample"><b>not approved</b></string></resources>')
+
+    def test_wrong_filipino_blob_does_not_exercise_any_translation_exception(self):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = {v.P00_TALKBACK_FIL}
+        repo.files[v.P00_TALKBACK_FIL] = "0" * 40
+        repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        with self.assertRaisesRegex(ValueError, "Unapproved full P00 TalkBack translation blob"):
+            v.validate_p00(repo)
+
+
 if __name__ == "__main__":
     unittest.main()

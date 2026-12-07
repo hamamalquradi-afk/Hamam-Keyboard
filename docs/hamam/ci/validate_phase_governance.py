@@ -123,6 +123,14 @@ P00_TALKBACK_BE_ADDITIONAL_KEYS = {
     "spoken_open_popup_keys_keyboard",
 }
 
+
+# One reviewed additive Filipino resource; compare its keys/arguments to the immutable source.
+P00_TALKBACK_FIL = "app/src/main/res/values-fil/strings-hamam-p00-talkback-complete.xml"
+P00_TALKBACK_FIL_BLOB = "c411669d723dd0c9eabaf6becbd00b6191504c5e"
+P00_TALKBACK_SOURCE = "app/src/main/res/values/strings-talkback-descriptions.xml"
+P00_TALKBACK_SOURCE_BLOB = "f6c089fd5ce9d358a0c8466ae7e5920b39597fcb"
+TALKBACK_XLIFF = "{urn:oasis:names:tc:xliff:document:1.2}g"
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -274,6 +282,25 @@ def validate(data, old, repo, base):
         validate_p00(repo)
     return data["active_phase"], migration
 
+def talkback_contract(xml):
+    root = ET.fromstring(xml)
+    require(root.tag == "resources" and not root.attrib, "Invalid full P00 TalkBack resource root")
+    contract = {}
+    for e in root:
+        require(e.tag == "string" and set(e.attrib) == {"name"}, "Unexpected full P00 TalkBack element")
+        name = e.attrib["name"]
+        value = "".join(e.itertext())
+        require(name and name not in contract and value.strip(), "Duplicate or empty full P00 TalkBack label")
+        markers = []
+        for a in e:
+            require(a.tag == TALKBACK_XLIFF and "id" in a.attrib and len(a) == 0 and a.text,
+                    "Unexpected full P00 TalkBack markup")
+            markers.append((tuple(sorted(a.attrib.items())), a.text))
+        arguments = sorted(re.findall(r"%(?:[1-9][0-9]*\$)?[A-Za-z]", value))
+        contract[name] = (sorted(markers), arguments)
+    return contract
+
+
 def validate_p00(repo):
     changed = repo.changed(BASELINE)
     if changed & TRANSLATIONS:
@@ -310,6 +337,16 @@ def validate_p00(repo):
                             "".join(e.itertext()).count("%s") == 1, "Belarusian TalkBack argument changed")
                 else:
                     require(len(e) == 0 and "%" not in e.text, "Unexpected extra P00 translation argument")
+        elif path == P00_TALKBACK_FIL:
+            require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
+                    "Missing or changed P00 defect authorization")
+            require(repo.blob(path) == P00_TALKBACK_FIL_BLOB, "Unapproved full P00 TalkBack translation blob")
+            require(not repo.exists_at(path, BASELINE), "Translation addition would replace baseline file")
+            require(repo.blob(P00_TALKBACK_SOURCE, BASELINE) == P00_TALKBACK_SOURCE_BLOB,
+                    "Unexpected immutable full P00 TalkBack source")
+            baseline = talkback_contract(repo.read(P00_TALKBACK_SOURCE, BASELINE))
+            require(len(baseline) == 68 and talkback_contract(repo.read(path, "HEAD")) == baseline,
+                    "Full P00 TalkBack keys or argument contract changed")
         elif path == P00_API21_SUBTYPE_PATH:
             require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
                     "Missing or changed P00 defect authorization")
