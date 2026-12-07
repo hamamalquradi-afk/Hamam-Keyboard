@@ -56,6 +56,35 @@ GOV_PATHS = {
 }
 TRANSLATIONS = {f"app/src/main/res/values-{lang}/strings-hamam-p00-talkback.xml"
                 for lang in "ar de es fr it ja ko nl pt ru tr".split()}
+# Six measured missing TalkBack labels in these 22 existing locales. Exact content only.
+P00_TALKBACK_22 = {
+    "bg": "0db55614b11ccd22bd1e81d39dea16871763a65c",
+    "bn": "4bb17a5995ce6490d6ab90a963d2cd6daf85ecb7",
+    "ca": "9ed1a7888461d4d120c4bf994c96dd816e0a5fbb",
+    "cs": "0feb93bf0fbbb11bdacae313f5054a332234093d",
+    "da": "934bdd42492ffec3b54f14c58cea923a392bf6d9",
+    "el": "1e0375772732c681f313823f0fb8d651afa64c9b",
+    "fa": "4eb03ef2897df0e91ad152320850f9822e7e37d2",
+    "fi": "cbd828d856240eef4f9bff2b611d550738b8ae92",
+    "gl": "dda68c0653ce8ccad6e53c199f988dcccde792bb",
+    "hi": "b99addfbff745acbf45c2cdfd4724a85ea40b073",
+    "hr": "02a7912e5af832fbedd7ea3924be3c7ca6d5bf86",
+    "in": "afa68225e96206256ea18e3607e5f399e6a282b9",
+    "iw": "5f7ed0700a43cde711af028aa9afad8d1c061d2b",
+    "nb": "c7921c00fa07af349f2e6151c78bf5f1d3bc85b8",
+    "pl": "ba6a51369779a76067ce0d6fb487a0cd4aaee15a",
+    "ro": "ba22f23b9da1572e7bbd1810881ce42bbe312055",
+    "sk": "0c7f4785ed65d125aad70f6cb138712cfd828c10",
+    "sl": "9b5348f9779f8c6f143726c3e701f111c41e4933",
+    "sv": "54247d56ec7145c534a61209c35d4084936b4f54",
+    "th": "71da3d97fe8d0f5f85a47ac1f8fbaadcda558c3a",
+    "uk": "cdf075c5b926741fe100e6efe1738c36946919e9",
+    "vi": "61f056e626e7e63539425a6cd94a75b2c3d4e0cb",
+}
+P00_TALKBACK_22_PATHS = {
+    f"app/src/main/res/values-{language}/strings-hamam-p00-talkback.xml": sha
+    for language, sha in P00_TALKBACK_22.items()
+}
 # P00-HK-API21: only the reviewed subtype-loader startup fix, not a source path wildcard.
 P00_DEFECT_AUTH = "docs/hamam/evidence/P00/owner-defect-correction-authorization.md"
 P00_DEFECT_AUTH_BLOB = "eb951819a75d71242597756b5eeea86bd2dad6d4"
@@ -238,7 +267,12 @@ def validate_p00(repo):
     if changed & TRANSLATIONS:
         require(repo.exists_at("docs/hamam/evidence/P00/owner-defect-correction-authorization.md", "HEAD"), "Missing original P00 defect authorization")
     for path in changed:
-        if path in TRANSLATIONS:
+        if path in TRANSLATIONS or path in P00_TALKBACK_22_PATHS:
+            if path in P00_TALKBACK_22_PATHS:
+                require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
+                        "Missing or changed P00 defect authorization")
+                require(repo.blob(path) == P00_TALKBACK_22_PATHS[path],
+                        "Unapproved P00 TalkBack translation blob")
             require(not repo.exists_at(path, BASELINE), "Translation addition would replace baseline file")
             root = ET.fromstring(repo.read(path))
             require(root.tag == "resources" and not root.attrib and len(root) == len(KEYS), "Invalid approved translation resource")

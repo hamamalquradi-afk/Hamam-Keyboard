@@ -357,5 +357,42 @@ class P00ReviewedLayoutReferenceTests(unittest.TestCase):
             v.validate_p00(self.fixture(authorization=False))
 
 
+class P00TalkbackBatchTests(unittest.TestCase):
+    def fixture(self, path, *, current_blob=None, baseline_present=False, authorized=True):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = {path}
+        repo.files[path] = "<resources>" + "".join(
+            f'<string name="{k}">Synthetic fixture label</string>' for k in sorted(v.KEYS)
+        ) + "</resources>"
+        if authorized:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        original_exists = repo.exists_at
+        repo.exists_at = lambda p, rev: baseline_present if (p, rev) == (path, v.BASELINE) else original_exists(p, rev)
+        original_blob = repo.blob
+        repo.blob = lambda p, rev="HEAD": (current_blob or v.P00_TALKBACK_22_PATHS[path]) if (p, rev) == (path, "HEAD") else original_blob(p, rev)
+        return repo
+
+    def test_exact_existing_locale_entries_are_allowed(self):
+        self.assertEqual(len(v.P00_TALKBACK_22_PATHS), 22)
+        for path in v.P00_TALKBACK_22_PATHS:
+            with self.subTest(path=path):
+                v.validate_p00(self.fixture(path))
+
+    def test_mismatched_blob_and_baseline_overwrite_are_rejected(self):
+        for path in v.P00_TALKBACK_22_PATHS:
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(ValueError, "Unapproved P00 TalkBack translation blob"):
+                    v.validate_p00(self.fixture(path, current_blob="1" * 40))
+                with self.assertRaisesRegex(ValueError, "Translation addition would replace baseline file"):
+                    v.validate_p00(self.fixture(path, baseline_present=True))
+
+    def test_missing_authority_and_unlisted_locale_are_rejected(self):
+        path = next(iter(v.P00_TALKBACK_22_PATHS))
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(path, authorized=False))
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 application source change"):
+            v.validate_p00(self.fixture("app/src/main/res/values-af/strings-hamam-p00-talkback.xml"))
+
+
 if __name__ == "__main__":
     unittest.main()
