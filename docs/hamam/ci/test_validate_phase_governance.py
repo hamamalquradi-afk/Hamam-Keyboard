@@ -432,7 +432,7 @@ class P00TalkbackExtraTests(unittest.TestCase):
             v.validate_p00(self.fixture("ms", authorization=False))
 
 
-class P00TalkbackFilTests(unittest.TestCase):
+class P00TalkbackCompleteTests(unittest.TestCase):
     def test_positional_contract_matches_even_if_sentence_reorders_words(self):
         xmlns = 'xmlns:x="urn:oasis:names:tc:xliff:document:1.2"'
         a = '<x:g id="A">%1$s</x:g>'
@@ -450,13 +450,20 @@ class P00TalkbackFilTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected full P00 TalkBack markup"):
             v.talkback_contract('<resources><string name="sample"><b>not approved</b></string></resources>')
 
-    def test_wrong_filipino_blob_does_not_exercise_any_translation_exception(self):
-        repo = FixtureRepo()
-        repo.diffs[v.BASELINE] = {v.P00_TALKBACK_FIL}
-        repo.files[v.P00_TALKBACK_FIL] = "0" * 40
-        repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
-        with self.assertRaisesRegex(ValueError, "Unapproved full P00 TalkBack translation blob"):
-            v.validate_p00(repo)
+    def test_wrong_complete_locale_blob_does_not_exercise_any_translation_exception(self):
+        approved = set(v.P00_TALKBACK_COMPLETE)
+        self.assertEqual(approved, {
+            v.P00_TALKBACK_FIL,
+            "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml",
+        })
+        for path in approved:
+            with self.subTest(path=path):
+                repo = FixtureRepo()
+                repo.diffs[v.BASELINE] = {path}
+                repo.files[path] = "0" * 40
+                repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+                with self.assertRaisesRegex(ValueError, "Unapproved full P00 TalkBack translation blob"):
+                    v.validate_p00(repo)
 
 
 if __name__ == "__main__":

@@ -124,9 +124,13 @@ P00_TALKBACK_BE_ADDITIONAL_KEYS = {
 }
 
 
-# One reviewed additive Filipino resource; compare its keys/arguments to the immutable source.
+# Individually reviewed additive resources; compare keys/arguments to the immutable source.
 P00_TALKBACK_FIL = "app/src/main/res/values-fil/strings-hamam-p00-talkback-complete.xml"
 P00_TALKBACK_FIL_BLOB = "c411669d723dd0c9eabaf6becbd00b6191504c5e"
+P00_TALKBACK_COMPLETE = {
+    P00_TALKBACK_FIL: P00_TALKBACK_FIL_BLOB,
+    "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml": "1e7db4dc6be8a5004d83fd30c08a362e93dc396e",
+}
 P00_TALKBACK_SOURCE = "app/src/main/res/values/strings-talkback-descriptions.xml"
 P00_TALKBACK_SOURCE_BLOB = "f6c089fd5ce9d358a0c8466ae7e5920b39597fcb"
 TALKBACK_XLIFF = "{urn:oasis:names:tc:xliff:document:1.2}g"
@@ -337,10 +341,10 @@ def validate_p00(repo):
                             "".join(e.itertext()).count("%s") == 1, "Belarusian TalkBack argument changed")
                 else:
                     require(len(e) == 0 and "%" not in e.text, "Unexpected extra P00 translation argument")
-        elif path == P00_TALKBACK_FIL:
+        elif path in P00_TALKBACK_COMPLETE:
             require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
                     "Missing or changed P00 defect authorization")
-            require(repo.blob(path) == P00_TALKBACK_FIL_BLOB, "Unapproved full P00 TalkBack translation blob")
+            require(repo.blob(path) == P00_TALKBACK_COMPLETE[path], "Unapproved full P00 TalkBack translation blob")
             require(not repo.exists_at(path, BASELINE), "Translation addition would replace baseline file")
             require(repo.blob(P00_TALKBACK_SOURCE, BASELINE) == P00_TALKBACK_SOURCE_BLOB,
                     "Unexpected immutable full P00 TalkBack source")
