@@ -498,7 +498,22 @@ public final class InputLogic {
         if (GestureDataGatheringKt.useBackgroundGathering && mWordComposer.isComposingWord() && mWordComposer.isCursorFrontOrMiddleOfComposingWord())
             BackgroundGatheringCache.INSTANCE.onEditWord(mWordComposer.getTypedWord());
 
-        Event processedEvent = mWordComposer.processEvent(event);
+        // The Hangul combiner consumes Jamo before the normal character handler can finish
+        // a resumed word. Close the old span so an edit cannot replace its suffix.
+        final int rawCodePoint = event.getCodePoint();
+        final boolean hangulEdit = "hangul".equals(mWordComposer.getCombiningSpec())
+                && mWordComposer.isCursorFrontOrMiddleOfComposingWord()
+                && !event.isFunctionalKeyEvent()
+                && ((rawCodePoint >= 0x1100 && rawCodePoint <= 0x11ff)
+                    || (rawCodePoint >= 0x3131 && rawCodePoint <= 0x3163));
+        final boolean hangulMidWordEdit = hangulEdit && !mWordComposer.isCursorInFrontOfComposingWord();
+        if (hangulEdit) {
+            resetEntireInputState(mConnection.getExpectedSelectionStart(),
+                    mConnection.getExpectedSelectionEnd(), false /* clearSuggestionStrip */);
+        }
+        // Like other mid-word corrections, insert at the cursor without starting a new span.
+        // Normal leading/ending Hangul composition still goes through the combiner.
+        final Event processedEvent = hangulMidWordEdit ? event : mWordComposer.processEvent(event);
         InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 processedEvent, SystemClock.uptimeMillis(), mSpaceState,
                 getActualCapsMode(settingsValues, keyboardCapsMode));

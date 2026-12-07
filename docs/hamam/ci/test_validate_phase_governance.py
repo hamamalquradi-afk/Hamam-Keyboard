@@ -284,5 +284,43 @@ class P00ReviewedSubtypeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected immutable subtype baseline"):
             v.validate_p00(self.repo)
 
+
+class P00ReviewedTextDefectTests(unittest.TestCase):
+    def fixture(self, override=None, change_authorization=False):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = set(v.P00_REVIEWED_TEXT_DEFECTS)
+        repo.files[v.P00_DEFECT_AUTH] = "3" * 40 if change_authorization else v.P00_DEFECT_AUTH_BLOB
+        def tree(cmd, revision, separator, path):
+            assert (cmd, separator) == ("ls-tree", "--")
+            original, reviewed = v.P00_REVIEWED_TEXT_DEFECTS[path]
+            if override and (revision, path) == override[:2]:
+                return override[2]
+            return f"100644 blob {original if revision == v.BASELINE else reviewed}\t{path}"
+        repo.git = tree
+        return repo
+
+    def test_exact_three_reviewed_entries(self):
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 3)
+        v.validate_p00(self.fixture())
+
+    def test_each_unreviewed_entry_is_rejected(self):
+        for path in v.P00_REVIEWED_TEXT_DEFECTS:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
+                v.validate_p00(self.fixture(("HEAD", path, f"100644 blob {'2'*40}\t{path}")))
+
+    def test_deleted_fixture_does_not_pass(self):
+        path, = [p for p in v.P00_REVIEWED_TEXT_DEFECTS if "/src/test/" in p]
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
+            v.validate_p00(self.fixture(("HEAD", path, "")))
+
+    def test_authorization_cannot_be_replaced(self):
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(change_authorization=True))
+
+    def test_original_entry_must_match_baseline(self):
+        path = next(iter(v.P00_REVIEWED_TEXT_DEFECTS))
+        with self.assertRaisesRegex(ValueError, "Unexpected immutable P00 text baseline"):
+            v.validate_p00(self.fixture((v.BASELINE, path, "")))
+
 if __name__ == "__main__":
     unittest.main()

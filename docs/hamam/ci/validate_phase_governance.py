@@ -62,6 +62,15 @@ P00_DEFECT_AUTH_BLOB = "eb951819a75d71242597756b5eeea86bd2dad6d4"
 P00_API21_SUBTYPE_PATH = "app/src/main/java/helium314/keyboard/latin/utils/SubtypeUtils.kt"
 P00_API21_SUBTYPE_BASELINE = "fb8481a94a19071801b6c7d35f25ac4c94125a49"
 P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
+# P00 inherited Hangul cursor/span and Emoji modifier repairs, including the stronger regression fixture.
+P00_REVIEWED_TEXT_DEFECTS = {
+    "app/src/main/java/helium314/keyboard/latin/common/StringUtils.kt": (
+        "50ec12b370ac48f32b07496c48e32a89769d5927", "ba8097cb54d5f823d06c2ac45174fbda5aafabf5"),
+    "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java": (
+        "1722a5b6f908f3e09353701f6b962f82b6da8a38", "8e4b7ab0433da83fc934310d05420c6f579feace"),
+    "app/src/test/java/helium314/keyboard/latin/InputLogicTest.kt": (
+        "734306409c85bab45eb03654e98b0aa61f68de57", "7c5182625da9fc59f7a1573f3b28e5f766d05ab4"),
+}
 KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
         "spoken_description_mode_numpad", "spoken_description_mode_number",
         "spoken_description_mode_clipboard", "spoken_description_emoji_category_eight_smiley"}
@@ -237,6 +246,14 @@ def validate_p00(repo):
                     "Unexpected immutable subtype baseline")
             require(repo.git("ls-tree", "HEAD", "--", path) == reviewed_entry,
                     "Unapproved P00 subtype change")
+        elif path in P00_REVIEWED_TEXT_DEFECTS:
+            require(repo.exists_at(P00_DEFECT_AUTH, "HEAD") and repo.blob(P00_DEFECT_AUTH) == P00_DEFECT_AUTH_BLOB,
+                    "Missing or changed P00 defect authorization")
+            original, reviewed = P00_REVIEWED_TEXT_DEFECTS[path]
+            require(repo.git("ls-tree", BASELINE, "--", path) == f"100644 blob {original}\t{path}",
+                    "Unexpected immutable P00 text baseline")
+            require(repo.git("ls-tree", "HEAD", "--", path) == f"100644 blob {reviewed}\t{path}",
+                    "Unapproved P00 text defect change")
         else:
             require(path == "AGENTS.md" or path.startswith("docs/hamam/") or path.startswith(".github/workflows/"), "Unapproved P00 application source change: " + path)
 

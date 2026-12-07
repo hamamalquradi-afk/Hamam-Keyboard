@@ -172,15 +172,32 @@ class InputLogicTest {
     //  https://github.com/HeliBorg/HeliBoard/issues/214
     @Test fun insertLetterIntoWordHangulFails() {
         if (BuildConfig.BUILD_TYPE == "runTests") return
+        currentScript = ScriptUtils.SCRIPT_HANGUL // The Robolectric switcher does not infer script from the subtype.
         latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale("ko".constructLocale()).first())
         chainInput("ㅛㅎㄹㅎㅕㅛ")
         setCursorPosition(3)
-        input('ㄲ') // fails, as expected from the hangul issue when processing the event in onCodeInput
+        input('ㄲ')
         assertEquals("ㅛㅎㄹㄲ혀ㅛ", getWordAtCursor())
         assertEquals("ㅛㅎㄹㄲ혀ㅛ", getTextFromConnection())
         assertEquals("ㅛㅎㄹㄲ혀ㅛ", textBeforeCursor + textAfterCursor)
         assertEquals(4, getCursorPosition())
         assertEquals(4, cursor)
+    }
+
+    @Test fun hangulAtStartPreservesFollowingTextAndCombines() {
+        currentScript = ScriptUtils.SCRIPT_HANGUL
+        latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale("ko".constructLocale()).first())
+        chainInput("ㅎㅕㅛ")
+        setCursorPosition(0)
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource('ㄱ'.code))
+        handleMessages()
+        assertEquals("ㄱ혀ㅛ", getTextFromConnection())
+        assertEquals(1, getCursorPosition())
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource('ㅏ'.code))
+        handleMessages()
+        assertEquals("가혀ㅛ", getTextFromConnection())
+        assertEquals(1, getCursorPosition())
+        checkConnectionConsistency()
     }
 
     // see issue 1447
