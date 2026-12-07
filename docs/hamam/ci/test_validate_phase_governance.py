@@ -299,8 +299,8 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
         repo.git = tree
         return repo
 
-    def test_exact_three_reviewed_entries(self):
-        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 3)
+    def test_exact_four_reviewed_entries(self):
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 4)
         v.validate_p00(self.fixture())
 
     def test_each_unreviewed_entry_is_rejected(self):
@@ -309,9 +309,11 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
                 v.validate_p00(self.fixture(("HEAD", path, f"100644 blob {'2'*40}\t{path}")))
 
     def test_deleted_fixture_does_not_pass(self):
-        path, = [p for p in v.P00_REVIEWED_TEXT_DEFECTS if "/src/test/" in p]
-        with self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
-            v.validate_p00(self.fixture(("HEAD", path, "")))
+        paths = [p for p in v.P00_REVIEWED_TEXT_DEFECTS if "/src/test/" in p]
+        self.assertEqual(len(paths), 2)
+        for path in paths:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
+                v.validate_p00(self.fixture(("HEAD", path, "")))
 
     def test_authorization_cannot_be_replaced(self):
         with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):

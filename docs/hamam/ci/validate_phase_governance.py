@@ -62,8 +62,10 @@ P00_DEFECT_AUTH_BLOB = "eb951819a75d71242597756b5eeea86bd2dad6d4"
 P00_API21_SUBTYPE_PATH = "app/src/main/java/helium314/keyboard/latin/utils/SubtypeUtils.kt"
 P00_API21_SUBTYPE_BASELINE = "fb8481a94a19071801b6c7d35f25ac4c94125a49"
 P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
-# P00 inherited Hangul cursor/span and Emoji modifier repairs, including the stronger regression fixture.
+# P00 inherited Hangul cursor/span and Emoji modifier repairs, plus the catalog test correction.
 P00_REVIEWED_TEXT_DEFECTS = {
+    "app/src/test/java/helium314/keyboard/XLinkTest.kt": (
+        "cfe41cf3703d8b15aee4a430de77546fc83dd5a8", "bc5c76e271d7a4bac02afe4d590a8ce634052845"),
     "app/src/main/java/helium314/keyboard/latin/common/StringUtils.kt": (
         "50ec12b370ac48f32b07496c48e32a89769d5927", "ba8097cb54d5f823d06c2ac45174fbda5aafabf5"),
     "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java": (

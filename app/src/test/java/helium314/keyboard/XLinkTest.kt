@@ -13,24 +13,48 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. WTF?
     @Test fun knownDictionaries() {
         if (BuildConfig.BUILD_TYPE == "runTests") return // don't spam requests to Codeberg on every PR update
         val context = ApplicationProvider.getApplicationContext<App>()
-        val urls = mutableSetOf<String>()
-        context.assets.open("dictionaries_in_dict_repo.txt").reader().readLines().forEach { line ->
-            getKnownDictionariesForLocale(line.split(",")[1].constructLocale(), context).forEach {
-                urls.add(it.second)
+        val base = Links.DICTIONARY_URL + Links.DICTIONARY_DOWNLOAD_SUFFIX
+        val cldrPrefix = base + Links.DICTIONARY_EMOJI_CLDR_SUFFIX
+        val normalPrefix = base + Links.DICTIONARY_NORMAL_SUFFIX
+        val actualUrls = mutableSetOf<String>()
+        val expectedUrls = mutableSetOf<String>()
+        val locales = mutableSetOf<String>()
+        val cldrRow = Regex("cldr,([a-z0-9]+(?:_[a-z0-9]+)*)")
+        val namedRow = Regex("[a-z]+_([a-z0-9]+(?:_[a-z0-9]+)*)(?:__[a-z0-9_]+)?")
+        val rows = context.assets.open("dictionaries_in_dict_repo.txt").bufferedReader().use { it.readLines() }
+        rows.forEachIndexed { index, row ->
+            if (row.isBlank()) return@forEachIndexed
+            val cldrLocale = cldrRow.matchEntire(row)
+            val namedFile = namedRow.matchEntire(row)
+            val locale = when {
+                cldrLocale != null -> cldrLocale.groupValues[1]
+                namedFile != null -> namedFile.groupValues[1]
+                else -> error("Invalid dictionary catalog row ${index + 1}: $row")
             }
+            val expected = if (cldrLocale != null) "${cldrPrefix}emoji_$locale.dict" else "$normalPrefix$row.dict"
+            assertTrue(expectedUrls.add(expected), "Duplicate dictionary catalog entry: $row")
+            locales.add(locale)
         }
-        // can't check everything at once, this will trigger some rate limit
-        val typeToCheck = listOf("/dictionaries_experimental/", "/emoji_cldr_signal_dictionaries/", "/dictionaries/").random()
-        urls.forEach {
-            if (it.contains(typeToCheck))
-            checkLink(it)
+        locales.forEach { locale ->
+            actualUrls.addAll(getKnownDictionariesForLocale(locale.constructLocale(), context).map { it.second })
         }
+        assertEquals(expectedUrls, actualUrls, "Every catalog entry must resolve to exactly its documented URL")
+        // Keep the original one-group reachability check to avoid rate limiting. Experimental
+        // files now live beside ordinary files and are identified by their filename suffix.
+        val groups = listOf(
+            actualUrls.filter { it.startsWith(cldrPrefix) },
+            actualUrls.filter { it.startsWith(normalPrefix) && it.endsWith("__experimental.dict") },
+            actualUrls.filter { it.startsWith(normalPrefix) && !it.endsWith("__experimental.dict") },
+        )
+        assertTrue(groups.all { it.isNotEmpty() }, "Dictionary reachability groups must not be empty")
+        groups.random().sorted().forEach(::checkLink)
     }
 
     @Test fun readmeLinks() {
