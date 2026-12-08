@@ -299,8 +299,8 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
         repo.git = tree
         return repo
 
-    def test_exact_four_reviewed_entries(self):
-        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 4)
+    def test_exact_five_reviewed_entries(self):
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 5)
         v.validate_p00(self.fixture())
 
     def test_each_unreviewed_entry_is_rejected(self):

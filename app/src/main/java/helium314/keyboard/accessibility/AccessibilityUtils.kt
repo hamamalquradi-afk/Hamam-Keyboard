@@ -23,9 +23,14 @@ import android.view.inputmethod.EditorInfo
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.SuggestedWords
 import helium314.keyboard.latin.utils.InputTypeUtils
+import java.lang.ref.WeakReference
 
 class AccessibilityUtils private constructor() {
-    private lateinit var mContext: Context
+    private lateinit var mApplicationContext: Context
+    private lateinit var mImeContext: WeakReference<Context>
+    // Preserve the active IME resource configuration without retaining its service.
+    private val mContext: Context
+        get() = mImeContext.get() ?: mApplicationContext
     private lateinit var mAccessibilityManager: AccessibilityManager
     private lateinit var mAudioManager: AudioManager
     /** The most recent auto-correction.  */
@@ -34,9 +39,10 @@ class AccessibilityUtils private constructor() {
     private var mTypedWord: String? = null
 
     private fun initInternal(context: Context) {
-        mContext = context
-        mAccessibilityManager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        mAudioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        mApplicationContext = requireNotNull(context.applicationContext)
+        mImeContext = WeakReference(context)
+        mAccessibilityManager = mApplicationContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        mAudioManager = mApplicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
     /**
