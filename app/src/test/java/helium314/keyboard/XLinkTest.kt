@@ -81,8 +81,34 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
         val file = File("../layouts.md")
         val internalLinkRegex = "app/src/\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = internalLinkRegex.findAll(file.readText())
-        links.forEach {
-            checkLink(it.value.replace("app/src", Links.GITHUB + "/blob/main/app/src"))
+        val root = File("..").canonicalFile
+        val references = links.map { it.value }.toList()
+        assertTrue(references.isNotEmpty(), "No internal layout references found")
+        references.forEach { reference ->
+            val path = reference.substringBefore('#')
+            val target = File(root, path).canonicalFile
+            assertTrue(target.toPath().startsWith(root.toPath()), "Reference escapes checkout: $reference")
+            assertTrue(target.isFile || target.isDirectory, "Missing internal layout reference: $reference")
+            if ('#' in reference) {
+                assertTrue(target.isFile, "Line anchor must refer to a file: $reference")
+                val anchor = Regex("L(\\d+)(?:-L(\\d+))?").matchEntire(reference.substringAfter('#'))
+                assertTrue(anchor != null, "Invalid line anchor: $reference")
+                val first = anchor!!.groupValues[1].toInt()
+                val last = anchor.groupValues[2].ifEmpty { anchor.groupValues[1] }.toInt()
+                val count = target.useLines { it.count() }
+                assertTrue(first in 1..count && last in first..count, "Line anchor out of range: $reference")
+            }
+            // Preserve the original HTTP 200 check for upstream reference availability,
+            // but use its immutable v4.2 revision and the correct tree/blob endpoint.
+            val kind = if (target.isDirectory) "tree" else "blob"
+            val url = URL(Links.GITHUB + "/$kind/0c60dffb03a4e2e7a37cb82210f5299f93c03979/$path")
+            var status = linkResponseCode(url, "HEAD")
+            for (attempt in 1..2) {
+                if (status !in setOf(500, 502, 503, 504)) break
+                Thread.sleep(1000L * attempt)
+                status = linkResponseCode(url, "HEAD")
+            }
+            assertEquals(200, status, "Upstream layout reference $url")
         }
     }
 

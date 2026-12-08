@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (C) 2015 The Android Open Source Project
+    modified
+    SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+-->
+<resources>
+    <string name="spoken_clipboard_suggestion">क्लिपबोर्डमधील सूचना</string>
+    <string name="spoken_description_mode_dpad">दिशादर्शक कळांचा मोड</string>
+    <string name="spoken_description_mode_numpad">संख्यात्मक कीपॅड मोड</string>
+    <string name="spoken_description_mode_number">अंकांचा मोड</string>
+    <string name="spoken_description_mode_clipboard">क्लिपबोर्ड मोड</string>
+    <string name="spoken_description_emoji_category_eight_smiley">हसरे चेहरे</string>
+</resources>

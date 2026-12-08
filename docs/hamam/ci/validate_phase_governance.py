@@ -94,7 +94,7 @@ P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
 # P00 inherited Hangul cursor/span and Emoji modifier repairs, plus the catalog test correction.
 P00_REVIEWED_TEXT_DEFECTS = {
     "app/src/test/java/helium314/keyboard/XLinkTest.kt": (
-        "cfe41cf3703d8b15aee4a430de77546fc83dd5a8", "daa15bfdb7e5e0ee56dad173f24de837773bf368"),
+        "cfe41cf3703d8b15aee4a430de77546fc83dd5a8", "b28fe69acc9563435c20d43fd3462bca51ce5000"),
     "app/src/main/java/helium314/keyboard/latin/common/StringUtils.kt": (
         "50ec12b370ac48f32b07496c48e32a89769d5927", "ba8097cb54d5f823d06c2ac45174fbda5aafabf5"),
     "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java": (
@@ -115,7 +115,47 @@ KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
 P00_TALKBACK_EXTRA = {
     f"app/src/main/res/values-{language}/strings-hamam-p00-talkback-extra.xml": (language, sha)
     for language, sha in {"be": "6659c495551f9f8d21d8e14f5898c32dbc99241a", "ur": "be9356097a139bf576ce376225ab68d69cd12898", "ms": "5e6d7c166c60f62eb2b76bcd42fc98deea6ce01f",
-                          "af": "a6acfe350d01ac6c641c9a4255a8722ec4a46dd3", "sw": "5e13649f6e69adca13cea2f7690cc9f195b34173"}.items()
+                          "af": "a6acfe350d01ac6c641c9a4255a8722ec4a46dd3", "sw": "5e13649f6e69adca13cea2f7690cc9f195b34173",
+                          "lt": "e457b09f8d2176a67f7169ff911f0141c5d4e7a4",
+                          "lv": "2e972a35e2a08a4f20afb479aebbb37f1e46e1c9",
+                          "hu": "fc69bb95ad96c779dddcb441b5374a7a3b88d24a",
+                          "hy": "b4d8ab5478617e0528ffce688a3866d2fcb99b1d",
+                          "mk": "3ada793224866ccea297ccdef8bcd251020a3af4",
+                          "ml": "205f15e83ea5d04602ce18ea0b5843730f897e4c",
+                          "mn": "82efa1171233bf66d7a29fb5b5af04bd36af4246",
+                          "mr": "18ac7e451f700c75f03a3ac45719070bbb6b7ef7",
+                          "uz": "208a1bb34005007fe5e976843af0d63aea2e780a",
+                          "is": "f00bfed5197bbf74e8305f41f806b5264dada4ea",
+                          "et": "3d70696ebc6624c22cd1e3a34090f36cb20ca63a",
+                          "eu": "e647aff7fe0b385cdb704c9f4908fa382e8d6c36",
+                          "ne": "8ed4607a81b240ac38235584c1aa0e1ad94d8109",
+                          "az": "5711e2246e7e4b447f014749eaf7c8651e7b4154",
+                          "bs": "73e42034df8e415db957c8f5ac1651227c5a767f",
+                          "ka": "1edd0017826e34a92a312431389f069750d415ad",
+                          "sq": "ed49e6d2315faa603cb72d4c77d6632cd63ac3a4",
+                          "sr": "3559df521af540eec7c77afe80ad551c429ba4c3",
+                          "kk": "c7020f723ae9c94a4fd74711328c3b8ba306f48f",
+                          "ky": "83fd9fd0d02dfaa04189e4be4269044f147d7b76",
+                          "lo": "1d8da70d2537db288a7654749a05e8ec03f9cbdc",
+                          "am": "09501cf2a80a130189ee762abe62f0bdd6736c4d",
+                          "my": "9f0b5026417586740c96ce65fa866003cedd7013",
+                          "zu": "deb6e27eddda482fc11e954be7610eb50e0bef6a",
+                          "si": "e10b5b78150bfb792e803c0a4562b9d6c1beeab0",
+                          "km": "e22ef6f973e64af9ce6626e12159d4ef6394c02c",
+                          "kn": "d8dd1d6948ce0a8e5925d0273455d4e85ea972f6",
+                          "ta": "5140fe621b1e95d1c499c38fdc75719b0fbcf24c",
+                          "gu": "bed351584f37a20e69ebb01556402b881eeb4670",
+                          "pa": "a1caf1b53bb21d9c28817f3652ecdee1317656f6",
+                          "te": "51c44ca33de169e30e31357d911097c0d717bfb6",
+                          "tl": "3c955cda2de1304eb27f2f5bd85de3b7802f8f55",
+                          "zh-rCN": "dfc636c51653be62a305b94d1ffce3cbab4df861",
+                          "zh-rHK": "5ce5f5b547dea138ce8faca8653527c281e1f7c3",
+                          "zh-rTW": "5ce5f5b547dea138ce8faca8653527c281e1f7c3",
+                          "b+sr+Latn": "2e27864f5c12f0cd46247a37df77ad332d620eb5",
+                          "en-rAU": "8e4f6e9e67079aa22da0143b80a5b171f4290747",
+                          "en-rCA": "8e4f6e9e67079aa22da0143b80a5b171f4290747",
+                          "en-rGB": "8e4f6e9e67079aa22da0143b80a5b171f4290747",
+                          "en-rIN": "8e4f6e9e67079aa22da0143b80a5b171f4290747"}.items()
 }
 P00_TALKBACK_BE_ADDITIONAL_KEYS = {
     "spoken_close_more_suggestions", "spoken_close_popup_keys_keyboard",

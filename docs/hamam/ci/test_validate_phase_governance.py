@@ -417,14 +417,14 @@ class P00TalkbackExtraTests(unittest.TestCase):
                                                   if name == path else blob(name, ref))
         return repo
 
-    def test_exact_five_reviewed_resources_pass(self):
-        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms", "af", "sw"})
-        for l in ("be", "ur", "ms", "af", "sw"):
+    def test_exact_reviewed_resources_pass(self):
+        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms", "af", "sw", "lt", "lv", "hu", "hy", "mk", "ml", "mn", "mr", "uz", "is", "et", "eu", "ne", "az", "bs", "ka", "sq", "sr", "kk", "ky", "lo", "am", "my", "zu", "si", "km", "kn", "ta", "gu", "pa", "te", "tl", "zh-rCN", "zh-rHK", "zh-rTW", "b+sr+Latn", "en-rAU", "en-rCA", "en-rGB", "en-rIN"})
+        for l in sorted(l for l, _ in v.P00_TALKBACK_EXTRA.values()):
             with self.subTest(language=l):
                 v.validate_p00(self.fixture(l))
 
     def test_af_and_sw_require_reviewed_blobs_and_unmodified_baseline(self):
-        for lang in ("af", "sw"):
+        for lang in sorted(l for l, _ in v.P00_TALKBACK_EXTRA.values()):
             with self.subTest(language=lang):
                 with self.assertRaisesRegex(ValueError, "Unapproved extra P00 TalkBack translation blob"):
                     v.validate_p00(self.fixture(lang, bad_blob=True))

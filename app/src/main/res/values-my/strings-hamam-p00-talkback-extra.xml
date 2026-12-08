@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (C) 2015 The Android Open Source Project
+    modified
+    SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+-->
+<resources>
+    <string name="spoken_clipboard_suggestion">ကလစ်ဘုတ်မှ အကြံပြုချက်</string>
+    <string name="spoken_description_mode_dpad">ဦးတည်ချက်ခလုတ် မုဒ်</string>
+    <string name="spoken_description_mode_numpad">ဂဏန်းခလုတ်ခုံ မုဒ်</string>
+    <string name="spoken_description_mode_number">ဂဏန်း မုဒ်</string>
+    <string name="spoken_description_mode_clipboard">ကလစ်ဘုတ် မုဒ်</string>
+    <string name="spoken_description_emoji_category_eight_smiley">ပြုံးနေသော မျက်နှာများ</string>
+</resources>
