@@ -455,6 +455,7 @@ class P00TalkbackCompleteTests(unittest.TestCase):
         self.assertEqual(approved, {
             v.P00_TALKBACK_FIL,
             "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml",
         })
         for path in approved:
             with self.subTest(path=path):

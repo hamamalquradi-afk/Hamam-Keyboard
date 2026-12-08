@@ -130,6 +130,7 @@ P00_TALKBACK_FIL_BLOB = "c411669d723dd0c9eabaf6becbd00b6191504c5e"
 P00_TALKBACK_COMPLETE = {
     P00_TALKBACK_FIL: P00_TALKBACK_FIL_BLOB,
     "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml": "1e7db4dc6be8a5004d83fd30c08a362e93dc396e",
+    "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml": "972d9c1b65223bac814f4dab24f8bca076c271c1",
 }
 P00_TALKBACK_SOURCE = "app/src/main/res/values/strings-talkback-descriptions.xml"
 P00_TALKBACK_SOURCE_BLOB = "f6c089fd5ce9d358a0c8466ae7e5920b39597fcb"
