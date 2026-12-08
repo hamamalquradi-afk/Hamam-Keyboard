@@ -451,6 +451,13 @@ jobs:
           mv "$signed" evidence-p00/candidate/HeliBoard-4.2-P00-test.apk
           (cd evidence-p00/candidate && sha256sum HeliBoard-4.2-P00-test.apk | tee ../apk-sha256.txt && sha256sum -c ../apk-sha256.txt)
           stat -c '%s' evidence-p00/candidate/HeliBoard-4.2-P00-test.apk | tee evidence-p00/apk-bytes.txt
+      - name: Run exact candidate on hosted Android API 35 emulator (smoke only)
+        id: runtime_smoke
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
+        timeout-minutes: 25
+        run: |
+          bash -n docs/hamam/ci/p00-runtime-smoke.sh
+          bash docs/hamam/ci/p00-runtime-smoke.sh evidence-p00/candidate/HeliBoard-4.2-P00-test.apk evidence-p00/runtime
       - name: Upload verified APK as UNACCEPTED diagnostic candidate
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -470,6 +477,7 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            evidence-p00/runtime/
             evidence-p00/*.txt
             evidence-p00/*.properties
             evidence-p00/*.json
@@ -487,9 +495,10 @@ jobs:
           LINT_INVENTORY: ${{ steps.lintinventory.outcome }}
           LINT_GATE: ${{ steps.lintgate.outcome }}
           SIGN: ${{ steps.sign.outcome }}
+          RUNTIME_SMOKE: ${{ steps.runtime_smoke.outcome }}
         run: |
           set -euo pipefail
-          for status in "$DISCOVERY" "$COMPILE" "$TEST_COMPILE" "$RUNTIME_DEP" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN"; do
+          for status in "$DISCOVERY" "$COMPILE" "$TEST_COMPILE" "$RUNTIME_DEP" "$UNIT" "$AUDIT" "$LINT" "$LINT_INVENTORY" "$LINT_GATE" "$SIGN" "$RUNTIME_SMOKE"; do
             test "$status" = success
           done
-          echo "Automated build gates passed; physical-device, security/performance and owner acceptance remain separate mandatory gates."
+          echo "Automated build and emulator smoke gates passed; full runtime, physical-device, security/performance and delegated acceptance remain separate mandatory gates."

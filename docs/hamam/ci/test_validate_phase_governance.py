@@ -300,7 +300,7 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
         return repo
 
     def test_exact_five_reviewed_entries(self):
-        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 5)
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 9)
         v.validate_p00(self.fixture())
 
     def test_each_unreviewed_entry_is_rejected(self):
@@ -474,6 +474,8 @@ class P00TalkbackCompleteTests(unittest.TestCase):
             "app/src/main/res/values-tg/strings-hamam-p00-talkback-complete.xml",
             "app/src/main/res/values-ast-rES/strings-hamam-p00-talkback-complete.xml",
             "app/src/main/res/values-gd/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-as/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-or/strings-hamam-p00-talkback-complete.xml",
         })
         for path in approved:
             with self.subTest(path=path):

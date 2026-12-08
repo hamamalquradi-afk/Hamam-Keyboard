@@ -93,6 +93,14 @@ P00_API21_SUBTYPE_BASELINE = "fb8481a94a19071801b6c7d35f25ac4c94125a49"
 P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
 # P00 inherited Hangul cursor/span and Emoji modifier repairs, plus the catalog test correction.
 P00_REVIEWED_TEXT_DEFECTS = {
+    "app/src/main/java/helium314/keyboard/latin/RichInputMethodManager.kt": (
+        "c8e0a89303666b605e98331d8c32293b5c5c4f36", "55bf2d9d3bf922cede2f17bbc2e7db8bbd00d5cc"),
+    "app/src/main/java/helium314/keyboard/latin/utils/FoldableUtils.kt": (
+        "8cb76488a5540af9d656e54ad9c01c45f1f5721c", "894be8623997711a8d2baec16ef48998f8595e88"),
+    "app/src/main/java/helium314/keyboard/latin/utils/Ktx.kt": (
+        "89c5559e950a2377999592b53f042818f35e0826", "59336e821ceebcdf625cbc60a46142b6d674016b"),
+    "app/src/main/java/helium314/keyboard/latin/utils/UncachedInputMethodManagerUtils.java": (
+        "fb4da9c4d0518ac0f8818d5d2745f4c0d8f9060f", "294247b91a17b7adc0901f810846501216e24037"),
     "app/src/main/java/helium314/keyboard/accessibility/AccessibilityUtils.kt": (
         "bb404a6da4b484b8cd3d49e7f4568a81f59fc1e4", "04a90c54a280e12f042beff626e5326cb3cb3274"),
     "app/src/test/java/helium314/keyboard/XLinkTest.kt": (
@@ -171,6 +179,8 @@ P00_TALKBACK_BE_ADDITIONAL_KEYS = {
 P00_TALKBACK_FIL = "app/src/main/res/values-fil/strings-hamam-p00-talkback-complete.xml"
 P00_TALKBACK_FIL_BLOB = "c411669d723dd0c9eabaf6becbd00b6191504c5e"
 P00_TALKBACK_COMPLETE = {
+    "app/src/main/res/values-as/strings-hamam-p00-talkback-complete.xml": "263bc053e0f6b3f2e9c3bc8b19fcd3e136177d97",
+    "app/src/main/res/values-or/strings-hamam-p00-talkback-complete.xml": "29b00221eff5c54f3b01b7c5ecd5d34044556367",
     P00_TALKBACK_FIL: P00_TALKBACK_FIL_BLOB,
     "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml": "1e7db4dc6be8a5004d83fd30c08a362e93dc396e",
     "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml": "972d9c1b65223bac814f4dab24f8bca076c271c1",
