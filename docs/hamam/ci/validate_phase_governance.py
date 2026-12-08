@@ -132,6 +132,8 @@ P00_TALKBACK_COMPLETE = {
     P00_TALKBACK_FIL: P00_TALKBACK_FIL_BLOB,
     "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml": "1e7db4dc6be8a5004d83fd30c08a362e93dc396e",
     "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml": "972d9c1b65223bac814f4dab24f8bca076c271c1",
+    "app/src/main/res/values-lb/strings-hamam-p00-talkback-complete.xml": "d7426e8faa92f12d56916a1f64d55824adeae2dc",
+    "app/src/main/res/values-tg/strings-hamam-p00-talkback-complete.xml": "214135c76c153f5ceaca2069e58236742930a74a",
 }
 P00_TALKBACK_SOURCE = "app/src/main/res/values/strings-talkback-descriptions.xml"
 P00_TALKBACK_SOURCE_BLOB = "f6c089fd5ce9d358a0c8466ae7e5920b39597fcb"
