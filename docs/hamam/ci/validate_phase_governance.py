@@ -94,7 +94,7 @@ P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
 # P00 inherited Hangul cursor/span and Emoji modifier repairs, plus the catalog test correction.
 P00_REVIEWED_TEXT_DEFECTS = {
     "app/src/test/java/helium314/keyboard/XLinkTest.kt": (
-        "cfe41cf3703d8b15aee4a430de77546fc83dd5a8", "bc5c76e271d7a4bac02afe4d590a8ce634052845"),
+        "cfe41cf3703d8b15aee4a430de77546fc83dd5a8", "daa15bfdb7e5e0ee56dad173f24de837773bf368"),
     "app/src/main/java/helium314/keyboard/latin/common/StringUtils.kt": (
         "50ec12b370ac48f32b07496c48e32a89769d5927", "ba8097cb54d5f823d06c2ac45174fbda5aafabf5"),
     "app/src/main/java/helium314/keyboard/latin/inputlogic/InputLogic.java": (

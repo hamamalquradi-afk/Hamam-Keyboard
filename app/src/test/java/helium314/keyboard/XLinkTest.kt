@@ -63,7 +63,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
         val links = linkRegex.findAll(file.readText())
         links.forEach {
             if (it.value.contains("heli", true))
-                checkLink(it.value.trim('.'))
+                checkReadmeLink(it.value.trim('.'))
         }
     }
 
@@ -90,6 +90,34 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
         listOf(Links.LICENSE, Links.LAYOUT_WIKI_URL, Links.WIKI_URL, Links.CUSTOM_LAYOUTS, Links.CUSTOM_COLORS).forEach {
             checkLink(it)
         }
+    }
+
+    private fun linkResponseCode(url: URL, method: String): Int {
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            return connection.responseCode
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readmeResponseCode(url: URL): Int {
+        val head = linkResponseCode(url, "HEAD")
+        if (head != 403 && head != 405 && head != 501) return head
+        val get = linkResponseCode(url, "GET")
+        println("README link $url: HEAD=$head, GET=$get")
+        return get
+    }
+
+    private fun checkReadmeLink(link: String) {
+        if (link.contains("wiki/"))
+            return checkWikiLink(link)
+        // A documentation link is opened by GET in a browser. HEAD rejection
+        // is not success: require an actual HTTP 200 from the ordinary GET.
+        assertEquals(200, readmeResponseCode(URL(link)), "README link $link")
     }
 
     private fun checkLink(link: String) {
