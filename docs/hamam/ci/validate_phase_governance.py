@@ -102,9 +102,9 @@ P00_REVIEWED_TEXT_DEFECTS = {
     "app/src/test/java/helium314/keyboard/latin/InputLogicTest.kt": (
         "734306409c85bab45eb03654e98b0aa61f68de57", "7c5182625da9fc59f7a1573f3b28e5f766d05ab4"),
 }
-# Only the reviewed replacement of the retired community-editor URL in these guides.
+# Only the exact reviewed layout and community support references in these guides.
 P00_REVIEWED_LAYOUT_REFERENCES = {
-    "README.md": ("8ece21481bd0f205685d12227521e191e7fece1e", "8ef69873c3cc2a9a70477dc4e7ebcb582ae1b2c3"),
+    "README.md": ("8ece21481bd0f205685d12227521e191e7fece1e", "b49cb7c8156e4621130fdf065cfd5a119dcbec33"),
     "layouts.md": ("4f9caf0e0034cb81210a234cb53b6881e2cd658b", "a82a1a77ad8ae000de070fbb2ef3a5c5aa3290ba"),
 }
 KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
