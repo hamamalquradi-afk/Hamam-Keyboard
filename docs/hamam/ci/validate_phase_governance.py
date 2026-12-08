@@ -111,10 +111,11 @@ KEYS = {"spoken_clipboard_suggestion", "spoken_description_mode_dpad",
         "spoken_description_mode_numpad", "spoken_description_mode_number",
         "spoken_description_mode_clipboard", "spoken_description_emoji_category_eight_smiley"}
 
-# Exact P00 resources for three existing locales; only Belarusian needs one XLIFF argument.
+# Exact P00 resources for existing locales; only Belarusian needs one XLIFF argument.
 P00_TALKBACK_EXTRA = {
     f"app/src/main/res/values-{language}/strings-hamam-p00-talkback-extra.xml": (language, sha)
-    for language, sha in {"be": "6659c495551f9f8d21d8e14f5898c32dbc99241a", "ur": "be9356097a139bf576ce376225ab68d69cd12898", "ms": "5e6d7c166c60f62eb2b76bcd42fc98deea6ce01f"}.items()
+    for language, sha in {"be": "6659c495551f9f8d21d8e14f5898c32dbc99241a", "ur": "be9356097a139bf576ce376225ab68d69cd12898", "ms": "5e6d7c166c60f62eb2b76bcd42fc98deea6ce01f",
+                          "af": "a6acfe350d01ac6c641c9a4255a8722ec4a46dd3", "sw": "5e13649f6e69adca13cea2f7690cc9f195b34173"}.items()
 }
 P00_TALKBACK_BE_ADDITIONAL_KEYS = {
     "spoken_close_more_suggestions", "spoken_close_popup_keys_keyboard",

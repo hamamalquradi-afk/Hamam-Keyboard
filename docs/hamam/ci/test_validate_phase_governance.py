@@ -417,11 +417,25 @@ class P00TalkbackExtraTests(unittest.TestCase):
                                                   if name == path else blob(name, ref))
         return repo
 
-    def test_exact_three_reviewed_resources_pass(self):
-        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms"})
-        for l in ("be", "ur", "ms"):
+    def test_exact_five_reviewed_resources_pass(self):
+        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms", "af", "sw"})
+        for l in ("be", "ur", "ms", "af", "sw"):
             with self.subTest(language=l):
                 v.validate_p00(self.fixture(l))
+
+    def test_af_and_sw_require_reviewed_blobs_and_unmodified_baseline(self):
+        for lang in ("af", "sw"):
+            with self.subTest(language=lang):
+                with self.assertRaisesRegex(ValueError, "Unapproved extra P00 TalkBack translation blob"):
+                    v.validate_p00(self.fixture(lang, bad_blob=True))
+                with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+                    v.validate_p00(self.fixture(lang, authorization=False))
+                repo = self.fixture(lang)
+                path, = repo.diffs[v.BASELINE]
+                exists = repo.exists_at
+                repo.exists_at = lambda name, rev: True if (name, rev) == (path, v.BASELINE) else exists(name, rev)
+                with self.assertRaisesRegex(ValueError, "Translation addition would replace baseline file"):
+                    v.validate_p00(repo)
 
     def test_belarusian_argument_and_authorization_cannot_change(self):
         with self.assertRaisesRegex(ValueError, "Belarusian TalkBack argument changed"):
