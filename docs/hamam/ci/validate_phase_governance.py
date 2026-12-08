@@ -174,6 +174,8 @@ P00_TALKBACK_COMPLETE = {
     "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml": "972d9c1b65223bac814f4dab24f8bca076c271c1",
     "app/src/main/res/values-lb/strings-hamam-p00-talkback-complete.xml": "d7426e8faa92f12d56916a1f64d55824adeae2dc",
     "app/src/main/res/values-tg/strings-hamam-p00-talkback-complete.xml": "214135c76c153f5ceaca2069e58236742930a74a",
+    "app/src/main/res/values-ast-rES/strings-hamam-p00-talkback-complete.xml": "85d047641e95d8b4f16546be97fb6e50fe09393c",
+    "app/src/main/res/values-gd/strings-hamam-p00-talkback-complete.xml": "e6090fb71488b21a47dd8ff14d4c92ccdad0e941",
 }
 P00_TALKBACK_SOURCE = "app/src/main/res/values/strings-talkback-descriptions.xml"
 P00_TALKBACK_SOURCE_BLOB = "f6c089fd5ce9d358a0c8466ae7e5920b39597fcb"

@@ -472,6 +472,8 @@ class P00TalkbackCompleteTests(unittest.TestCase):
             "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml",
             "app/src/main/res/values-lb/strings-hamam-p00-talkback-complete.xml",
             "app/src/main/res/values-tg/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-ast-rES/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-gd/strings-hamam-p00-talkback-complete.xml",
         })
         for path in approved:
             with self.subTest(path=path):
