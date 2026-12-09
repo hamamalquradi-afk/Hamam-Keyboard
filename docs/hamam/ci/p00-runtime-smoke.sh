@@ -56,7 +56,7 @@ stage=host_preflight
   df -h "$sdk" "$RUNNER_TEMP"
   printf 'sdk=%s\nbuild_tools=%s\n' "$sdk" "$APK_TOOLS"
 } > "$out/host-preflight.txt"
-for tool in timeout sudo apt-get dpkg-query ldd java javac keytool zip python3; do
+for tool in timeout sudo apt-get dpkg-query ldd java javac jar keytool zip python3 diff; do
   command -v "$tool" || { echo "Required host tool missing: $tool" >&2; exit 1; }
 done
 [[ $(uname -m) == x86_64 ]]
@@ -157,6 +157,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.content.Context;
 import android.net.ConnectivityManager;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -170,29 +171,63 @@ public final class ProbeActivity extends Activity {
         editor.setHint("P00 synthetic editor");
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         setContentView(editor);
-        editor.setOnApplyWindowInsetsListener((v, insets) -> {
-            ConnectivityManager cm = (ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);
-            Log.i("P00Probe", "ime_visible=" + insets.isVisible(WindowInsets.Type.ime())
-                    + " orientation=" + getResources().getConfiguration().orientation
-                    + " network_available=" + (cm.getActiveNetwork() != null));
-            return v.onApplyWindowInsets(insets);
+        // Android's stub bootclasspath is not a full Java SE lambda bootstrap API.
+        editor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                ConnectivityManager cm = (ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);
+                Log.i("P00Probe", "ime_visible=" + insets.isVisible(WindowInsets.Type.ime())
+                        + " orientation=" + getResources().getConfiguration().orientation
+                        + " network_available=" + (cm.getActiveNetwork() != null));
+                return v.onApplyWindowInsets(insets);
+            }
         });
         editor.requestFocus();
-        editor.postDelayed(() -> ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT), 800);
+        editor.postDelayed(new Runnable() {
+            @Override public void run() {
+                ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE))
+                        .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            }
+        }, 800);
     }
 }
 JAVA
 jar="$sdk/platforms/android-35/android.jar"
 mkdir -p "$work/classes" "$work/dex"
-javac -source 8 -target 8 -bootclasspath "$jar" -d "$work/classes" "$work/ProbeActivity.java"
-"$APK_TOOLS/d8" --lib "$jar" --min-api 35 --output "$work/dex" "$work/classes/org/hamam/p00probe/ProbeActivity.class"
+{
+  java -version
+  javac -version
+  printf 'android_bootclasspath=%s\n' "$jar"
+  sha256sum "$jar"
+} > "$out/editor-toolchain.txt" 2>&1
+timeout 60 javac -source 8 -target 8 -bootclasspath "$jar" -d "$work/classes" "$work/ProbeActivity.java"
+# Include the activity AND every generated listener/Runnable class in the D8 input.
+# Verify the class inventory so a future change cannot silently omit nested classes.
+test -s "$work/classes/org/hamam/p00probe/ProbeActivity.class"
+test -s "$work/classes/org/hamam/p00probe/ProbeActivity\$1.class"
+test -s "$work/classes/org/hamam/p00probe/ProbeActivity\$2.class"
+jar --create --file "$work/probe-classes.jar" -C "$work/classes" .
+(cd "$work/classes" && find . -type f -name '*.class' | sed 's|^./||' | sort) > "$out/editor-compiled-classes.txt"
+jar tf "$work/probe-classes.jar" | grep '\.class$' | sort > "$out/editor-d8-input-classes.txt"
+diff -u "$out/editor-compiled-classes.txt" "$out/editor-d8-input-classes.txt"
+stage=editor_dex
+timeout 60 "$APK_TOOLS/d8" --lib "$jar" --min-api 35 --output "$work/dex" "$work/probe-classes.jar"
+test -s "$work/dex/classes.dex"
+stage=editor_package
 "$APK_TOOLS/aapt2" link -o "$work/host-unsigned.apk" -I "$jar" --manifest "$work/AndroidManifest.xml"
 (cd "$work/dex" && zip -q "$work/host-unsigned.apk" classes.dex)
 "$APK_TOOLS/zipalign" -f 4 "$work/host-unsigned.apk" "$work/host-aligned.apk"
 # Ephemeral signing key solely for the separate synthetic test host.
 keytool -genkeypair -keystore "$work/host.jks" -storepass p00probe-test -keypass p00probe-test -alias probe -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=P00 synthetic test host' -noprompt
 "$APK_TOOLS/apksigner" sign --ks "$work/host.jks" --ks-key-alias probe --ks-pass pass:p00probe-test --key-pass pass:p00probe-test --out "$work/host.apk" "$work/host-aligned.apk"
-timeout 90 "$adb" install "$work/host.apk" | grep -qx Success
+stage=editor_verify
+"$APK_TOOLS/zipalign" -c 4 "$work/host.apk"
+"$APK_TOOLS/apksigner" verify --verbose --print-certs "$work/host.apk" > "$out/editor-signature.txt"
+sha256sum "$work/host.apk" > "$out/editor-apk-sha256.txt"
+printf 'EDITOR_BUILD=PASS\n' >> "$out/runtime-checks.txt"
+stage=editor_install
+timeout 90 "$adb" install "$work/host.apk" | tee "$out/editor-install.txt"
+grep -qx Success "$out/editor-install.txt"
+printf 'EDITOR_INSTALL=PASS\n' >> "$out/runtime-checks.txt"
 show_editor() {
   local label=$1 orientation=$2 network=$3 start
   local pattern="ime_visible=true orientation=$orientation"
