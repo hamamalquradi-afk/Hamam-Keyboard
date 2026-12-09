@@ -5,6 +5,7 @@
  */
 package helium314.keyboard.latin
 
+import android.app.Application
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -30,7 +31,7 @@ import java.util.Locale
 
 /** Enrichment class for InputMethodManager to simplify interaction and add functionality. */
 class RichInputMethodManager private constructor() {
-    private lateinit var context: Context
+    private lateinit var context: Application
     private lateinit var imm: InputMethodManager
     private lateinit var inputMethodInfoCache: InputMethodInfoCache
     private lateinit var currentRichInputMethodSubtype: RichInputMethodSubtype
@@ -211,9 +212,11 @@ class RichInputMethodManager private constructor() {
         if (isInitializedInternal) {
             return
         }
-        imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        context = ctx
-        inputMethodInfoCache = InputMethodInfoCache(imm, ctx.packageName)
+        // The singleton must never retain an Activity or IME service context.
+        context = (ctx.applicationContext as? Application) ?: (ctx as? Application)
+            ?: error("Application context required")
+        imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        inputMethodInfoCache = InputMethodInfoCache(imm, context.packageName)
 
         // Initialize the current input method subtype and the shortcut IME.
         refreshSubtypeCaches()

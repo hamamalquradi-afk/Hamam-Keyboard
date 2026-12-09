@@ -11,10 +11,10 @@ import android.provider.Settings;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 
-/*
- * A utility class for {@link InputMethodManager}. Unlike {@link RichInputMethodManager}, this
+/**
+ * A utility class for {@link InputMethodManager}. Unlike {@link helium314.keyboard.latin.RichInputMethodManager}, this
  * class provides synchronous, non-cached access to {@link InputMethodManager}. The setup activity
- * is a good example to use this class because {@link InputMethodManagerService} may not be aware of
+ * is a good example to use this class because {@code InputMethodManagerService} may not be aware of
  * this IME immediately after this IME is installed.
  */
 public final class UncachedInputMethodManagerUtils {

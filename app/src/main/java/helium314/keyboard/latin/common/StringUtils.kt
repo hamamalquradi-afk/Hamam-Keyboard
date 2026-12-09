@@ -290,9 +290,11 @@ val String.lastGrapheme: String get() {
     val iterator = localBreakIterator
     iterator.setText(this)
     val res = substring(iterator.preceding(length))
-    val tone = res.indexOfFirst { it == '\uD83C' }
-    return if (tone == -1 || singleEmojiRegex.matches(res)) res
-    else res.substring(tone) // " 🏼" is detected as single grapheme, but we don't want this
+    val lastCodePoint = res.codePointBefore(res.length)
+    // Keep valid emoji clusters intact; isolate a modifier that cannot join its preceding text.
+    return if (lastCodePoint in 0x1F3FB..0x1F3FF && !singleEmojiRegex.matches(res))
+        res.takeLast(Character.charCount(lastCodePoint))
+    else res
 }
 
 /** translates a move of [steps] graphemes in [text] to character count */

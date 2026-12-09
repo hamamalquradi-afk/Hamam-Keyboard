@@ -3,7 +3,8 @@ package helium314.keyboard.event
 import android.view.HapticFeedbackConstants
 
 enum class HapticEvent(@JvmField val feedbackConstant: Int, @JvmField val allowCustomDuration: Boolean) {
-    NO_HAPTICS(HapticFeedbackConstants.NO_HAPTICS, false),
+    // App sentinel: AudioAndHapticFeedbackManager returns before calling the platform.
+    NO_HAPTICS(-1, false),
     KEY_PRESS(HapticFeedbackConstants.KEYBOARD_TAP, true),
 //    KEY_RELEASE(
 //        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {

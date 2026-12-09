@@ -144,7 +144,8 @@ object FoldableUtils {
                 // see https://github.com/ryosoftware/folds/blob/master/app/src/main/java/com/ryosoftware/unfolds/UnfoldsCounterService.kt#L67-L83
                 // -> we could try other sensors
                 val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-                if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        && context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) {
                     sm.registerListener(sensorListener, sm.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE), SensorManager.SENSOR_DELAY_UI)
                     Log.v(TAG, "using default sensor, for debugging only: $sensorForDebug")
                 } else {

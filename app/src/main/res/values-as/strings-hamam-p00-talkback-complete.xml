@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (C) 2015 The Android Open Source Project
+    modified
+    SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="spoken_use_headphones">পাছৱৰ্ড লিখোঁতে কীসমূহৰ নাম মাতি শুনিবলৈ হেডফোন সংযোগ কৰক।</string>
+    <string name="spoken_current_text_is">বৰ্তমানৰ পাঠ হৈছে \"%s\"</string>
+    <string name="spoken_no_text_entered">কোনো পাঠ লিখা হোৱা নাই</string>
+    <string name="spoken_auto_correct"><xliff:g id="KEY_NAME" example="Space">%1$s</xliff:g>-এ <xliff:g id="ORIGINAL_WORD">%2$s</xliff:g> শুধৰাই <xliff:g id="CORRECTED_WORD">%3$s</xliff:g> কৰে</string>
+    <string name="spoken_auto_correct_obscured"><xliff:g id="KEY_NAME" example="Space">%1$s</xliff:g>-এ স্বয়ংক্ৰিয়ভাৱে শুধৰায়</string>
+    <string name="spoken_empty_suggestion">কোনো পৰামৰ্শ নাই</string>
+    <string name="spoken_clipboard_suggestion">ক্লিপবৰ্ডৰ পৰা পৰামৰ্শ</string>
+    <string name="spoken_description_unknown">অচিনাক্ত আখৰ</string>
+    <string name="spoken_description_shift">শ্বিফ্ট</string>
+    <string name="spoken_description_symbols_shift">অধিক চিহ্ন</string>
+    <string name="spoken_description_shift_shifted">শ্বিফ্ট</string>
+    <string name="spoken_description_symbols_shift_shifted">চিহ্ন</string>
+    <string name="spoken_description_caps_lock">শ্বিফ্ট</string>
+    <string name="spoken_description_delete">মচক</string>
+    <string name="spoken_description_to_symbol">চিহ্ন</string>
+    <string name="spoken_description_to_alpha">আখৰ</string>
+    <string name="spoken_description_to_numeric">সংখ্যা</string>
+    <string name="spoken_description_settings">ছেটিংসমূহ</string>
+    <string name="spoken_description_tab">টেব</string>
+    <string name="spoken_description_space">স্পেচ</string>
+    <string name="spoken_description_mic">কণ্ঠস্বৰে লিখা</string>
+    <string name="spoken_description_emoji">ইম’জী</string>
+    <string name="spoken_description_return">নতুন শাৰী</string>
+    <string name="spoken_description_search">সন্ধান কৰক</string>
+    <string name="spoken_description_dot">বিন্দু</string>
+    <string name="spoken_description_language_switch">ভাষা সলনি কৰক</string>
+    <string name="spoken_description_action_next">পৰৱৰ্তী</string>
+    <string name="spoken_description_action_previous">পূৰ্বৱৰ্তী</string>
+    <string name="spoken_description_shiftmode_on">শ্বিফ্ট সক্ৰিয় হৈছে</string>
+    <string name="spoken_description_shiftmode_locked">কেপছ লক সক্ৰিয় হৈছে</string>
+    <string name="spoken_description_mode_symbol">চিহ্নৰ মোড</string>
+    <string name="spoken_description_mode_symbol_shift">অধিক চিহ্নৰ মোড</string>
+    <string name="spoken_description_mode_alpha">আখৰৰ মোড</string>
+    <string name="spoken_description_mode_dpad">দিশ নিৰ্দেশক কীৰ মোড</string>
+    <string name="spoken_description_mode_numpad">সংখ্যা লিখাৰ পৃথক কীপেডৰ মোড</string>
+    <string name="spoken_description_mode_number">সংখ্যাৰ মোড</string>
+    <string name="spoken_description_mode_phone">ফোনৰ মোড</string>
+    <string name="spoken_description_mode_phone_shift">ফোনৰ চিহ্নৰ মোড</string>
+    <string name="spoken_description_mode_clipboard">ক্লিপবৰ্ডৰ মোড</string>
+    <string name="announce_keyboard_hidden">কীবৰ্ড লুকুৱাই ৰখা হৈছে</string>
+    <string name="announce_keyboard_mode"><xliff:g id="KEYBOARD_MODE" example="email">%s</xliff:g> লিখাৰ কীবৰ্ড দেখুওৱা হৈছে</string>
+    <string name="keyboard_mode_date">তাৰিখ</string>
+    <string name="keyboard_mode_date_time">তাৰিখ আৰু সময়</string>
+    <string name="keyboard_mode_email">ই-মেইল</string>
+    <string name="keyboard_mode_im">বাৰ্তা</string>
+    <string name="keyboard_mode_number">সংখ্যা</string>
+    <string name="keyboard_mode_phone">ফোন</string>
+    <string name="keyboard_mode_text">পাঠ</string>
+    <string name="keyboard_mode_time">সময়</string>
+    <string name="keyboard_mode_url">URL</string>
+    <string name="spoken_description_emoji_category_recents">শেহতীয়াকৈ ব্যৱহৃত</string>
+    <string name="spoken_description_emoji_category_objects">বস্তু</string>
+    <string name="spoken_description_emoji_category_symbols">চিহ্ন</string>
+    <string name="spoken_description_emoji_category_flags">পতাকা</string>
+    <string name="spoken_description_emoji_category_eight_smiley">হাঁহিমুখ</string>
+    <string name="spoken_description_emoji_category_eight_smiley_people">হাঁহিমুখ আৰু মানুহ</string>
+    <string name="spoken_description_emoji_category_eight_animals_nature">জীৱ-জন্তু আৰু প্ৰকৃতি</string>
+    <string name="spoken_description_emoji_category_eight_food_drink">খাদ্য আৰু পানীয়</string>
+    <string name="spoken_description_emoji_category_eight_travel_places">ভ্ৰমণ আৰু ঠাই</string>
+    <string name="spoken_description_emoji_category_eight_activity">কাৰ্যকলাপ</string>
+    <string name="spoken_description_emoji_category_emoticons">ইম’টিকন</string>
+    <string name="spoken_description_upper_case">বৰফলাৰ <xliff:g id="LOWER_LETTER" example="A, E, ligature">%s</xliff:g></string>
+    <string name="spoken_letter_0049">বৰফলাৰ I</string>
+    <string name="spoken_letter_0130">ওপৰত বিন্দু থকা বৰফলাৰ I</string>
+    <string name="spoken_open_popup_keys_keyboard">বিকল্প আখৰ উপলব্ধ</string>
+    <string name="spoken_close_popup_keys_keyboard">বিকল্প আখৰৰ তালিকা বন্ধ হৈছে</string>
+    <string name="spoken_open_more_suggestions">বিকল্প পৰামৰ্শ উপলব্ধ</string>
+    <string name="spoken_close_more_suggestions">বিকল্প পৰামৰ্শৰ তালিকা বন্ধ হৈছে</string>
+</resources>

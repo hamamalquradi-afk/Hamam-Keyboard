@@ -1,0 +1,14 @@
+# P00: store only the verified public Robolectric SDK before testing
+
+Plan V1.0, task HK-P00-T001-CACHE-VERIFY, requirements R10/R12. Existing draft #2 parent `bdce705591fe15f1a9d96b1ee237ca52e8814e51`. P00 remains BLOCKED, 0 of 14 accepted.
+
+## Evidence at the exact parent
+
+- [Canonical run 47890765268](https://github.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/47890765268), baseline job 146880353563: cache miss, Maven Central SDK staged and SHA-512 verified, but the combined cache action's post step was skipped after independent failures. Actual XML report 181/182 passed, zero skipped; the sole failure was `XLinkTest.readmeLinks` returning HTTP 403. Both Lint variants still report 68 errors, 99 warnings and one hint; 1,236 missing key/locale pairs each, none for Nynorsk. Report ZIP 16092048388: SHA-256 `b36a0d0744f36d8e606137ab50fc1efd866c24bf921fd41a8a9c577fb9d35c1d`.
+- [Legacy run 47890765335](https://github.com/hamamalquradi-afk/Hamam-Keyboard/actions/runs/47890765335), job 146880064802: cache miss then Maven Central HTTP 429 in runtime SDK staging; test and audit did not run. Verified report ZIP 16091648706 contained zero JUnit cases, SHA-256 `f36b00f90f2da62643ab8a6d81b6f0d3509d503e322fc227e25701754aecd6d1`.
+
+## Focused correction
+
+Replace the combined cache action with the official [separate restore and save](https://github.com/actions/cache) actions, pinned to `0057852bfaa89a56745cba8c7296529d2fc39830` (the actual code revision previously used by `actions/cache@v4`). Restore only the exact **public binary JAR**, immediately before the unchanged pinned SHA-512 stage; save only after that stage succeeds, before either test lane starts. The path never includes the broader Maven cache, credentials, or arbitrary dependencies. No alternate repositories, permission changes, altered tests, weakened assertions, Lint changes, dependency version changes, signing changes, or phase acceptance. Write on authorized same-repository PRs and the existing non-PR triggers only; never save from fork PRs through this step. The fresh shared key avoids using earlier broad-path cache entries. GitHub's [ref scoping and access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) still apply.
+
+Local validation compared parsed YAML of both workflows: outside their cache steps all settings and executable stages are exactly unchanged. Eight actual local Bash fixture runs exercised both lanes (existing verified cache hit with no network, verified staging/promotion of a copy of the genuine public JAR, corrupt cache with corrupt mock response rejected, and mocked HTTP 429 failed closed). Authentic fixture JAR 213,431,622 bytes, its published SHA-512 verified. This does not simulate GitHub cache service success; a cold runner can still encounter 429. Verify hosted save/restore logs and real test XML, and keep the unrelated HTTP 403 and Lint gates open. No accepted APK or release.

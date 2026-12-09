@@ -229,5 +229,263 @@ class GovernanceTests(unittest.TestCase):
         self.sync_decision()
         self.assertEqual(self.check(), ("P01", False))
 
+
+class P00ReviewedSubtypeTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = FixtureRepo()
+        self.repo.diffs[v.BASELINE] = {v.P00_API21_SUBTYPE_PATH}
+        self.repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        self.base_entry = f"100644 blob {v.P00_API21_SUBTYPE_BASELINE}\t{v.P00_API21_SUBTYPE_PATH}"
+        self.head_entry = f"100644 blob {v.P00_API21_SUBTYPE_REVIEWED}\t{v.P00_API21_SUBTYPE_PATH}"
+        self.repo.git = self.ls_tree
+
+    def ls_tree(self, *args):
+        if args == ("ls-tree", v.BASELINE, "--", v.P00_API21_SUBTYPE_PATH):
+            return self.base_entry
+        if args == ("ls-tree", "HEAD", "--", v.P00_API21_SUBTYPE_PATH):
+            return self.head_entry
+        raise AssertionError("Unexpected fixture git command: " + repr(args))
+
+    def test_reviewed_regular_file_and_unchanged_authorization(self):
+        v.validate_p00(self.repo)
+
+    def test_different_subtype_content_is_rejected(self):
+        self.head_entry = self.head_entry.replace(v.P00_API21_SUBTYPE_REVIEWED, "3" * 40)
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_deleted_subtype_file_is_rejected(self):
+        self.head_entry = ""
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_subtype_mode_change_is_rejected(self):
+        self.head_entry = self.head_entry.replace("100644", "100755")
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 subtype change"):
+            v.validate_p00(self.repo)
+
+    def test_changed_authorization_is_rejected(self):
+        self.repo.files[v.P00_DEFECT_AUTH] = "3" * 40
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.repo)
+
+    def test_missing_authorization_is_rejected(self):
+        del self.repo.files[v.P00_DEFECT_AUTH]
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.repo)
+
+    def test_unrelated_change_alongside_fix_is_rejected(self):
+        self.repo.diffs[v.BASELINE].add("app/src/main/AndroidManifest.xml")
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 application source change"):
+            v.validate_p00(self.repo)
+
+    def test_changed_baseline_entry_is_rejected(self):
+        self.base_entry = ""
+        with self.assertRaisesRegex(ValueError, "Unexpected immutable subtype baseline"):
+            v.validate_p00(self.repo)
+
+
+class P00ReviewedTextDefectTests(unittest.TestCase):
+    def fixture(self, override=None, change_authorization=False):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = set(v.P00_REVIEWED_TEXT_DEFECTS)
+        repo.files[v.P00_DEFECT_AUTH] = "3" * 40 if change_authorization else v.P00_DEFECT_AUTH_BLOB
+        def tree(cmd, revision, separator, path):
+            assert (cmd, separator) == ("ls-tree", "--")
+            original, reviewed = v.P00_REVIEWED_TEXT_DEFECTS[path]
+            if override and (revision, path) == override[:2]:
+                return override[2]
+            return f"100644 blob {original if revision == v.BASELINE else reviewed}\t{path}"
+        repo.git = tree
+        return repo
+
+    def test_exact_five_reviewed_entries(self):
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 11)
+        v.validate_p00(self.fixture())
+
+    def test_each_unreviewed_entry_is_rejected(self):
+        for path in v.P00_REVIEWED_TEXT_DEFECTS:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
+                v.validate_p00(self.fixture(("HEAD", path, f"100644 blob {'2'*40}\t{path}")))
+
+    def test_deleted_fixture_does_not_pass(self):
+        paths = [p for p in v.P00_REVIEWED_TEXT_DEFECTS if "/src/test/" in p]
+        self.assertEqual(len(paths), 2)
+        for path in paths:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unapproved P00 text defect change"):
+                v.validate_p00(self.fixture(("HEAD", path, "")))
+
+    def test_authorization_cannot_be_replaced(self):
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(change_authorization=True))
+
+    def test_original_entry_must_match_baseline(self):
+        path = next(iter(v.P00_REVIEWED_TEXT_DEFECTS))
+        with self.assertRaisesRegex(ValueError, "Unexpected immutable P00 text baseline"):
+            v.validate_p00(self.fixture((v.BASELINE, path, "")))
+
+class P00ReviewedLayoutReferenceTests(unittest.TestCase):
+    def fixture(self, altered=None, authorization=True):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = set(v.P00_REVIEWED_LAYOUT_REFERENCES)
+        if authorization:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+
+        def tree(cmd, revision, separator, path):
+            assert (cmd, separator) == ("ls-tree", "--")
+            old, reviewed = v.P00_REVIEWED_LAYOUT_REFERENCES[path]
+            if altered and (revision, path) == altered:
+                return ""
+            return f"100644 blob {old if revision == v.BASELINE else reviewed}\t{path}"
+
+        repo.git = tree
+        return repo
+
+    def test_allow_only_two_exact_guides(self):
+        self.assertEqual(set(v.P00_REVIEWED_LAYOUT_REFERENCES), {"README.md", "layouts.md"})
+        v.validate_p00(self.fixture())
+
+    def test_reject_changes_to_either_entry_in_baseline_or_candidate(self):
+        for path in v.P00_REVIEWED_LAYOUT_REFERENCES:
+            for rev, msg in ((v.BASELINE, "Unexpected immutable P00 layout reference baseline"),
+                             ("HEAD", "Unapproved P00 layout reference change")):
+                with self.subTest(rev=rev, path=path), self.assertRaisesRegex(ValueError, msg):
+                    v.validate_p00(self.fixture((rev, path)))
+
+    def test_original_defect_authority_required(self):
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(authorization=False))
+
+
+class P00TalkbackBatchTests(unittest.TestCase):
+    def fixture(self, path, *, current_blob=None, baseline_present=False, authorized=True):
+        repo = FixtureRepo()
+        repo.diffs[v.BASELINE] = {path}
+        repo.files[path] = "<resources>" + "".join(
+            f'<string name="{k}">Synthetic fixture label</string>' for k in sorted(v.KEYS)
+        ) + "</resources>"
+        if authorized:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        original_exists = repo.exists_at
+        repo.exists_at = lambda p, rev: baseline_present if (p, rev) == (path, v.BASELINE) else original_exists(p, rev)
+        original_blob = repo.blob
+        repo.blob = lambda p, rev="HEAD": (current_blob or v.P00_TALKBACK_22_PATHS[path]) if (p, rev) == (path, "HEAD") else original_blob(p, rev)
+        return repo
+
+    def test_exact_existing_locale_entries_are_allowed(self):
+        self.assertEqual(len(v.P00_TALKBACK_22_PATHS), 22)
+        for path in v.P00_TALKBACK_22_PATHS:
+            with self.subTest(path=path):
+                v.validate_p00(self.fixture(path))
+
+    def test_mismatched_blob_and_baseline_overwrite_are_rejected(self):
+        for path in v.P00_TALKBACK_22_PATHS:
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(ValueError, "Unapproved P00 TalkBack translation blob"):
+                    v.validate_p00(self.fixture(path, current_blob="1" * 40))
+                with self.assertRaisesRegex(ValueError, "Translation addition would replace baseline file"):
+                    v.validate_p00(self.fixture(path, baseline_present=True))
+
+    def test_missing_authority_and_unlisted_locale_are_rejected(self):
+        path = next(iter(v.P00_TALKBACK_22_PATHS))
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture(path, authorized=False))
+        with self.assertRaisesRegex(ValueError, "Unapproved P00 application source change"):
+            v.validate_p00(self.fixture("app/src/main/res/values-af/strings-hamam-p00-talkback.xml"))
+
+
+class P00TalkbackExtraTests(unittest.TestCase):
+    def fixture(self, language, *, bad_argument=False, bad_blob=False, authorization=True):
+        path, = [p for p, pair in v.P00_TALKBACK_EXTRA.items() if pair[0] == language]
+        _, digest = v.P00_TALKBACK_EXTRA[path]
+        keys = v.KEYS | v.P00_TALKBACK_BE_ADDITIONAL_KEYS if language == "be" else v.KEYS
+        strings = []
+        for k in sorted(keys):
+            value = "Synthetic fixture"
+            if k == "spoken_description_upper_case":
+                value += '<xliff:g id="LOWER_LETTER">' + ("%d" if bad_argument else "%s") + "</xliff:g>"
+            strings.append(f'<string name="{k}">{value}</string>')
+        repo = FixtureRepo()
+        repo.files[path] = '<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">' + "".join(strings) + "</resources>"
+        if authorization:
+            repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+        repo.diffs[v.BASELINE] = {path}
+        may_exist = repo.exists_at
+        repo.exists_at = lambda name, ref: False if (name, ref) == (path, v.BASELINE) else may_exist(name, ref)
+        blob = repo.blob
+        repo.blob = lambda name, ref="HEAD": (("1" * 40 if bad_blob else digest)
+                                                  if name == path else blob(name, ref))
+        return repo
+
+    def test_exact_reviewed_resources_pass(self):
+        self.assertEqual({l for l, _ in v.P00_TALKBACK_EXTRA.values()}, {"be", "ur", "ms", "af", "sw", "lt", "lv", "hu", "hy", "mk", "ml", "mn", "mr", "uz", "is", "et", "eu", "ne", "az", "bs", "ka", "sq", "sr", "kk", "ky", "lo", "am", "my", "zu", "si", "km", "kn", "ta", "gu", "pa", "te", "tl", "zh-rCN", "zh-rHK", "zh-rTW", "b+sr+Latn", "en-rAU", "en-rCA", "en-rGB", "en-rIN"})
+        for l in sorted(l for l, _ in v.P00_TALKBACK_EXTRA.values()):
+            with self.subTest(language=l):
+                v.validate_p00(self.fixture(l))
+
+    def test_af_and_sw_require_reviewed_blobs_and_unmodified_baseline(self):
+        for lang in sorted(l for l, _ in v.P00_TALKBACK_EXTRA.values()):
+            with self.subTest(language=lang):
+                with self.assertRaisesRegex(ValueError, "Unapproved extra P00 TalkBack translation blob"):
+                    v.validate_p00(self.fixture(lang, bad_blob=True))
+                with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+                    v.validate_p00(self.fixture(lang, authorization=False))
+                repo = self.fixture(lang)
+                path, = repo.diffs[v.BASELINE]
+                exists = repo.exists_at
+                repo.exists_at = lambda name, rev: True if (name, rev) == (path, v.BASELINE) else exists(name, rev)
+                with self.assertRaisesRegex(ValueError, "Translation addition would replace baseline file"):
+                    v.validate_p00(repo)
+
+    def test_belarusian_argument_and_authorization_cannot_change(self):
+        with self.assertRaisesRegex(ValueError, "Belarusian TalkBack argument changed"):
+            v.validate_p00(self.fixture("be", bad_argument=True))
+        with self.assertRaisesRegex(ValueError, "Unapproved extra P00 TalkBack translation blob"):
+            v.validate_p00(self.fixture("ur", bad_blob=True))
+        with self.assertRaisesRegex(ValueError, "Missing or changed P00 defect authorization"):
+            v.validate_p00(self.fixture("ms", authorization=False))
+
+
+class P00TalkbackCompleteTests(unittest.TestCase):
+    def test_positional_contract_matches_even_if_sentence_reorders_words(self):
+        xmlns = 'xmlns:x="urn:oasis:names:tc:xliff:document:1.2"'
+        a = '<x:g id="A">%1$s</x:g>'
+        b = '<x:g id="B">%2$s</x:g>'
+        def wrapped(value):
+            return f'<resources {xmlns}><string name="sample">{value}</string></resources>'
+        self.assertEqual(v.talkback_contract(wrapped(a + ' synthetic ' + b)),
+                         v.talkback_contract(wrapped(b + ' synthetic ' + a)))
+        self.assertNotEqual(v.talkback_contract(wrapped(a + b)),
+                            v.talkback_contract(wrapped(a + b.replace('%2$s', '%2$d'))))
+
+    def test_duplicate_key_and_unexpected_element_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate or empty"):
+            v.talkback_contract('<resources><string name="dup">one</string><string name="dup">two</string></resources>')
+        with self.assertRaisesRegex(ValueError, "Unexpected full P00 TalkBack markup"):
+            v.talkback_contract('<resources><string name="sample"><b>not approved</b></string></resources>')
+
+    def test_wrong_complete_locale_blob_does_not_exercise_any_translation_exception(self):
+        approved = set(v.P00_TALKBACK_COMPLETE)
+        self.assertEqual(approved, {
+            v.P00_TALKBACK_FIL,
+            "app/src/main/res/values-nn/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-cy/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-lb/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-tg/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-ast-rES/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-gd/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-as/strings-hamam-p00-talkback-complete.xml",
+            "app/src/main/res/values-or/strings-hamam-p00-talkback-complete.xml",
+        })
+        for path in approved:
+            with self.subTest(path=path):
+                repo = FixtureRepo()
+                repo.diffs[v.BASELINE] = {path}
+                repo.files[path] = "0" * 40
+                repo.files[v.P00_DEFECT_AUTH] = v.P00_DEFECT_AUTH_BLOB
+                with self.assertRaisesRegex(ValueError, "Unapproved full P00 TalkBack translation blob"):
+                    v.validate_p00(repo)
+
+
 if __name__ == "__main__":
     unittest.main()
