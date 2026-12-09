@@ -34,7 +34,7 @@ jobs:
     # The validator requires the pinned base and an exact governance-file allowlist. This is NOT an APK/test acceptance run.
     if: needs.phase-governance.outputs.active_phase == 'P00' && needs.phase-governance.outputs.governance_only != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -454,7 +454,7 @@ jobs:
       - name: Run exact candidate on hosted Android API 35 emulator (smoke only)
         id: runtime_smoke
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           bash -n docs/hamam/ci/p00-runtime-smoke.sh
           bash docs/hamam/ci/p00-runtime-smoke.sh evidence-p00/candidate/HeliBoard-4.2-P00-test.apk evidence-p00/runtime

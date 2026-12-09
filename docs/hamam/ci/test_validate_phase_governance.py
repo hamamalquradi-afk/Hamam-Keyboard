@@ -300,7 +300,7 @@ class P00ReviewedTextDefectTests(unittest.TestCase):
         return repo
 
     def test_exact_five_reviewed_entries(self):
-        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 9)
+        self.assertEqual(len(v.P00_REVIEWED_TEXT_DEFECTS), 11)
         v.validate_p00(self.fixture())
 
     def test_each_unreviewed_entry_is_rejected(self):

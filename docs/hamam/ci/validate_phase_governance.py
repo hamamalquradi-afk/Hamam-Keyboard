@@ -93,6 +93,10 @@ P00_API21_SUBTYPE_BASELINE = "fb8481a94a19071801b6c7d35f25ac4c94125a49"
 P00_API21_SUBTYPE_REVIEWED = "945e1b51da50cba0bd9652ef4eb8b7bee1d82f69"
 # P00 inherited Hangul cursor/span and Emoji modifier repairs, plus the catalog test correction.
 P00_REVIEWED_TEXT_DEFECTS = {
+    "app/src/main/java/helium314/keyboard/event/HapticEvent.kt": (
+        "cc0138edcf538dde282bef850a8c6767c26d3a50", "55b91e4450db25390c2220906d327021e2e1ff93"),
+    "app/src/main/java/helium314/keyboard/latin/ClipboardHistoryManager.kt": (
+        "5480eb24bccb6ba3b6c35d40d654f16be73e02d2", "03990ed937dfba30aab2cc7169b7372bb54f350c"),
     "app/src/main/java/helium314/keyboard/latin/RichInputMethodManager.kt": (
         "c8e0a89303666b605e98331d8c32293b5c5c4f36", "55bf2d9d3bf922cede2f17bbc2e7db8bbd00d5cc"),
     "app/src/main/java/helium314/keyboard/latin/utils/FoldableUtils.kt": (
